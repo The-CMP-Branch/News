@@ -668,6 +668,36 @@ main.container {
     text-decoration: underline;
 }
 
+.comment-removed {
+    opacity: 0.75;
+    font-style: italic;
+}
+
+.comment-removed-placeholder {
+    margin: 0;
+    color: #1B365D;
+    opacity: 0.8;
+}
+
+.comment-admin-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin-top: 0.75rem;
+    padding-top: 0.75rem;
+    border-top: 1px solid #D0D0D0;
+}
+
+.comment-admin-btn {
+    padding: 0.35rem 0.75rem;
+    font-size: 0.85rem;
+}
+
+.comment-admin-btn:disabled {
+    opacity: 0.45;
+    cursor: default;
+}
+
 .comments-auth {
     background-color: #F5EFE0;
     border: 1px solid #D0D0D0;

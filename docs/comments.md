@@ -107,6 +107,20 @@ Those web values are public by design. Never commit the service-account private 
 - **Grok daily cap** (default 100) in `moderationMeta/grokCalls-YYYY-MM-DD`.
 - Comment bodies may use limited Markdown (emphasis, lists, links, code). The client parses with marked and sanitizes with DOMPurify before `innerHTML`; raw HTML, images, and headings are stripped. Moderation still sees the raw string.
 - Users can delete their Auth account from the account panel (type `delete` to confirm). Profile and quota docs are removed; published comments remain with their stored display name.
+- **Admins** (manual `users/{uid}.admin = true`) can approve, reject, or soft-remove **any** comment on a post. Soft-remove sets `status: removed` and readers see “This comment has been removed”. Clients cannot set the admin flag.
+
+## Admin accounts
+
+Admins are assigned only in the Firebase console (or Admin SDK), never from the website:
+
+1. **Authentication** → find the user → copy their **User UID**.
+2. **Firestore** → `users/{uid}`:
+   - If the doc does not exist yet, create it with `createdAt` (timestamp) after they have signed in once on the site.
+   - Add a boolean field `admin` = `true`.
+3. Redeploy rules if you have not already: `npm run deploy:firestore:rules` (and indexes: `npm run deploy:firestore:indexes`).
+4. Sign in as that user on a post page. You should see **Approve** / **Reject** / **Remove** on every comment, including held, pending, approved, and rejected.
+
+To revoke admin, set `admin` to `false` or delete the field.
 
 ## Moderation
 
@@ -120,6 +134,8 @@ npm run moderate:list > pending.json
 # Grokbot produces verdicts.json from pending.json + rules
 npm run moderate:apply < verdicts.json
 ```
+
+Held or mis-classified comments can also be fixed in the site UI by an admin (Approve / Reject / Remove).
 
 ## Rules tests
 

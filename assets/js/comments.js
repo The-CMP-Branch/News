@@ -31,6 +31,7 @@ import {
   orderBy,
   limit,
   setDoc,
+  updateDoc,
   writeBatch,
   deleteDoc,
   serverTimestamp,
@@ -112,9 +113,8 @@ async function boot(rootEl) {
   wireAuthUi(auth, db);
   wireCompose(auth, db, postSlug, listEl, bodyInput, charCount);
 
-  // One-shot approved comments for everyone.
-  const approved = await loadApproved(db, postSlug);
-  let own = [];
+  // Public: approved + removed placeholders (one-shot).
+  const publicComments = await loadPublicComments(db, postSlug);
 
   onAuthStateChanged(auth, async (user) => {
     if (user) {
@@ -126,9 +126,15 @@ async function boot(rootEl) {
       compose.hidden = !verified;
       syncAccountPanel(user);
       await ensureUserDoc(db, user);
-      // One more one-shot query for this user's comments on this post.
-      own = await loadOwn(db, postSlug, user.uid);
-      renderList(listEl, mergeComments(approved, own), user.uid, db);
+      const isAdminUser = await checkIsAdmin(db, user.uid);
+      let comments;
+      if (isAdminUser) {
+        comments = await loadAllForAdmin(db, postSlug);
+      } else {
+        const own = await loadOwn(db, postSlug, user.uid);
+        comments = mergeComments(publicComments, own);
+      }
+      renderList(listEl, comments, user.uid, db, isAdminUser);
     } else {
       signedOut.hidden = false;
       signedIn.hidden = true;
@@ -136,8 +142,7 @@ async function boot(rootEl) {
       verifyHint.hidden = true;
       const accountPanel = document.getElementById("comments-account-panel");
       if (accountPanel) accountPanel.hidden = true;
-      own = [];
-      renderList(listEl, approved, null, db);
+      renderList(listEl, publicComments, null, db, false);
     }
   });
 }
@@ -506,11 +511,27 @@ async function ensureUserDoc(db, user) {
   }
 }
 
-async function loadApproved(db, postSlug) {
+async function checkIsAdmin(db, uid) {
+  const snap = await getDoc(doc(db, "users", uid));
+  return snap.exists() && snap.data().admin === true;
+}
+
+async function loadPublicComments(db, postSlug) {
   const q = query(
     collection(db, "comments"),
     where("postSlug", "==", postSlug),
-    where("status", "==", "approved"),
+    where("status", "in", ["approved", "removed"]),
+    orderBy("createdAt", "asc"),
+    limit(50)
+  );
+  const snap = await getDocs(q);
+  return snap.docs.map((d) => normalizeComment(d.id, d.data()));
+}
+
+async function loadAllForAdmin(db, postSlug) {
+  const q = query(
+    collection(db, "comments"),
+    where("postSlug", "==", postSlug),
     orderBy("createdAt", "asc"),
     limit(50)
   );
@@ -555,7 +576,7 @@ function mergeComments(approved, own) {
   });
 }
 
-function renderList(listEl, comments, currentUid, db) {
+function renderList(listEl, comments, currentUid, db, isAdminUser = false) {
   listEl.replaceChildren();
   if (!comments.length) {
     const empty = document.createElement("p");
@@ -565,20 +586,34 @@ function renderList(listEl, comments, currentUid, db) {
     return;
   }
   for (const c of comments) {
-    listEl.appendChild(commentElement(c, currentUid, db));
+    listEl.appendChild(commentElement(c, currentUid, db, isAdminUser));
   }
 }
 
-function prependLocalComment(listEl, comment, currentUid, db) {
+function prependLocalComment(listEl, comment, currentUid, db, isAdminUser = false) {
   const empty = listEl.querySelector(".comments-empty, .comments-loading");
   if (empty) empty.remove();
-  listEl.appendChild(commentElement(comment, currentUid, db));
+  listEl.appendChild(commentElement(comment, currentUid, db, isAdminUser));
 }
 
-function commentElement(c, currentUid, db) {
+function commentElement(c, currentUid, db, isAdminUser = false) {
   const article = document.createElement("article");
   article.className = "comment";
   article.dataset.commentId = c.id;
+  article.dataset.status = c.status;
+  if (currentUid) article.dataset.viewerUid = currentUid;
+
+  if (c.status === "removed") {
+    article.classList.add("comment-removed");
+    const placeholder = document.createElement("p");
+    placeholder.className = "comment-removed-placeholder";
+    placeholder.textContent = "This comment has been removed";
+    article.appendChild(placeholder);
+    if (isAdminUser && db) {
+      article.appendChild(adminActions(c, currentUid, db, isAdminUser));
+    }
+    return article;
+  }
 
   const meta = document.createElement("div");
   meta.className = "comment-meta";
@@ -596,17 +631,18 @@ function commentElement(c, currentUid, db) {
     meta.appendChild(time);
   }
 
-  if (c.status === "pending" && c.authorUid === currentUid) {
+  const showModBadge = isAdminUser || c.authorUid === currentUid;
+  if (c.status === "pending" && showModBadge) {
     const badge = document.createElement("span");
     badge.className = "comment-badge comment-badge-pending";
     badge.textContent = "Awaiting review";
     meta.appendChild(badge);
-  } else if (c.status === "rejected" && c.authorUid === currentUid) {
+  } else if (c.status === "rejected" && showModBadge) {
     const badge = document.createElement("span");
     badge.className = "comment-badge comment-badge-rejected";
     badge.textContent = "Not published";
     meta.appendChild(badge);
-  } else if (c.status === "held" && c.authorUid === currentUid) {
+  } else if (c.status === "held" && showModBadge) {
     const badge = document.createElement("span");
     badge.className = "comment-badge comment-badge-held";
     badge.textContent = "Under review";
@@ -637,14 +673,61 @@ function commentElement(c, currentUid, db) {
     meta.appendChild(del);
   }
 
+  article.appendChild(meta);
+
   const body = document.createElement("div");
   body.className = "comment-body";
-  // Sanitized Markdown only — never assign raw marked output.
   body.innerHTML = renderCommentBody(c.body);
-
-  article.appendChild(meta);
   article.appendChild(body);
+
+  if (isAdminUser && db) {
+    article.appendChild(adminActions(c, currentUid, db, isAdminUser));
+  }
+
   return article;
+}
+
+function adminActions(c, currentUid, db, isAdminUser) {
+  const actions = document.createElement("div");
+  actions.className = "comment-admin-actions";
+
+  const statuses = [
+    { status: "approved", label: "Approve" },
+    { status: "rejected", label: "Reject" },
+    { status: "removed", label: "Remove" },
+  ];
+
+  for (const { status, label } of statuses) {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "btn btn-secondary comment-admin-btn";
+    btn.textContent = label;
+    btn.disabled = c.status === status;
+    btn.addEventListener("click", async () => {
+      if (status === "removed" && !window.confirm("Remove this comment? Readers will see a placeholder.")) {
+        return;
+      }
+      const buttons = actions.querySelectorAll("button");
+      buttons.forEach((b) => { b.disabled = true; });
+      try {
+        clearStatus();
+        await updateDoc(doc(db, "comments", c.id), { status });
+        const updated = { ...c, status };
+        const article = actions.closest(".comment");
+        const next = commentElement(updated, currentUid, db, isAdminUser);
+        article.replaceWith(next);
+        showStatus(document.getElementById("comments"), `Comment marked ${status}.`, "info");
+      } catch (err) {
+        showStatus(document.getElementById("comments"), err?.message || "Could not update comment.", "error");
+        buttons.forEach((b, i) => {
+          b.disabled = statuses[i].status === c.status;
+        });
+      }
+    });
+    actions.appendChild(btn);
+  }
+
+  return actions;
 }
 
 const commentMarked = (() => {

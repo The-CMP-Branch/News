@@ -15,6 +15,7 @@ const {
   doc,
   getDoc,
   setDoc,
+  updateDoc,
   deleteDoc,
   collection,
   writeBatch,
@@ -60,11 +61,28 @@ function authContext(uid, { emailVerified = true, email = "user@example.com" } =
   });
 }
 
-async function seedUser(uid, { ageMinutes = 15 } = {}) {
+async function seedUser(uid, { ageMinutes = 15, admin = false } = {}) {
   await testEnv.withSecurityRulesDisabled(async (context) => {
     const db = context.firestore();
     const createdAt = Timestamp.fromMillis(Date.now() - ageMinutes * 60 * 1000);
-    await setDoc(doc(db, "users", uid), { createdAt });
+    const data = { createdAt };
+    if (admin) data.admin = true;
+    await setDoc(doc(db, "users", uid), data);
+  });
+}
+
+async function seedComment(id, fields) {
+  await testEnv.withSecurityRulesDisabled(async (context) => {
+    const db = context.firestore();
+    await setDoc(doc(db, "comments", id), {
+      postSlug: "/News/x/",
+      authorUid: "author",
+      authorName: "A",
+      body: "Hello",
+      createdAt: Timestamp.now(),
+      status: "held",
+      ...fields,
+    });
   });
 }
 
@@ -362,6 +380,63 @@ describe("user profile", () => {
     await seedUser("owner-user");
     const db = authContext("other-user").firestore();
     await assertFails(deleteDoc(doc(db, "users", "owner-user")));
+  });
+});
+
+describe("admin moderation", () => {
+  it("allows admin to read held comments", async () => {
+    await seedUser("admin-user", { admin: true });
+    await seedComment("held1", { status: "held" });
+    const db = authContext("admin-user").firestore();
+    await assertSucceeds(getDoc(doc(db, "comments", "held1")));
+  });
+
+  it("denies non-admin reading others pending comments", async () => {
+    await seedUser("reader");
+    await seedComment("pend1", { status: "pending", authorUid: "someone-else" });
+    const db = authContext("reader").firestore();
+    await assertFails(getDoc(doc(db, "comments", "pend1")));
+  });
+
+  it("allows public read of removed comments", async () => {
+    await seedComment("rem1", { status: "removed" });
+    const db = testEnv.unauthenticatedContext().firestore();
+    await assertSucceeds(getDoc(doc(db, "comments", "rem1")));
+  });
+
+  it("denies non-admin status update", async () => {
+    await seedUser("reader");
+    await seedComment("held2", { status: "held" });
+    const db = authContext("reader").firestore();
+    await assertFails(updateDoc(doc(db, "comments", "held2"), { status: "approved" }));
+  });
+
+  it("allows admin to change status only", async () => {
+    await seedUser("admin-user", { admin: true });
+    await seedComment("held3", { status: "held" });
+    const db = authContext("admin-user").firestore();
+    await assertSucceeds(updateDoc(doc(db, "comments", "held3"), { status: "approved" }));
+  });
+
+  it("allows admin to set removed", async () => {
+    await seedUser("admin-user", { admin: true });
+    await seedComment("ok1", { status: "approved" });
+    const db = authContext("admin-user").firestore();
+    await assertSucceeds(updateDoc(doc(db, "comments", "ok1"), { status: "removed" }));
+  });
+
+  it("denies admin changing body", async () => {
+    await seedUser("admin-user", { admin: true });
+    await seedComment("held4", { status: "held" });
+    const db = authContext("admin-user").firestore();
+    await assertFails(updateDoc(doc(db, "comments", "held4"), { body: "edited" }));
+  });
+
+  it("allows admin hard-delete", async () => {
+    await seedUser("admin-user", { admin: true });
+    await seedComment("wipe1", { status: "removed" });
+    const db = authContext("admin-user").firestore();
+    await assertSucceeds(deleteDoc(doc(db, "comments", "wipe1")));
   });
 });
 

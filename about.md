@@ -56,7 +56,7 @@ If you choose to comment, you sign in with **email and password** or **Google** 
 - The **text of comments** you post, linked to the article
 - Simple **rate-limit counters** so one account cannot flood the site
 
-Comments are **moderated** before they appear publicly. Moderation may use automated tools; unclear cases can be held for a human. We do not sell comment or account data.
+Comments are **moderated** before they appear publicly. Moderation may use automated tools; unclear cases can be held for a human. Site maintainers may also approve, reject, or remove any comment if automated moderation gets it wrong. A removed comment remains as a placeholder that says “This comment has been removed.” We do not sell comment or account data.
 
 Abuse prevention may use Firebase **App Check** with Google reCAPTCHA Enterprise (Fraud Defense). That checks that requests come from a real browser on this site. We do not use it to build advertising profiles.
 

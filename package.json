@@ -10,7 +10,8 @@
     "deploy:firestore:indexes": "firebase deploy --only firestore:indexes",
     "emulators": "firebase emulators:start --only firestore,auth",
     "test:rules": "firebase emulators:exec --only firestore,auth \"node --test tools/firestore-rules-tests/comments.rules.test.js\"",
-    "moderate": "node tools/moderate-comments/moderate.js"
+    "moderate:list": "node tools/moderate-comments/moderate.js list",
+    "moderate:apply": "node tools/moderate-comments/moderate.js apply"
   },
   "devDependencies": {
     "@firebase/rules-unit-testing": "^4.0.1",

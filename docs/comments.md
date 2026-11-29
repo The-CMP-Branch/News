@@ -6,7 +6,7 @@ Comments are **off by default**. This site stays on the Firebase **Spark (free)*
 
 1. Readers sign in with **email/password** or **Google** (Firebase Auth).
 2. They submit a comment as `status: pending` in Firestore, in the same write batch as a per-uid quota document.
-3. The news bot runs `tools/moderate-comments/moderate.js`, which asks Grok to set `approved`, `rejected`, or `held`.
+3. Grokbot lists pending comments via `tools/moderate-comments/moderate.js list`, judges them with its own model access, then applies verdicts with `moderate.js apply`.
 4. The post page loads approved comments with one-shot `getDocs` only (no `onSnapshot`, no polling).
 
 ## Feature flags
@@ -94,7 +94,7 @@ firebase:
   appCheckSiteKey: "..."   # reCAPTCHA Enterprise site key from Fraud Defense
 ```
 
-Those web values are public by design. Never commit the service-account private key or `XAI_API_KEY`.
+Those web values are public by design. Never commit the service-account private key.
 
 ## Safeguards
 
@@ -111,12 +111,13 @@ Those web values are public by design. Never commit the service-account private 
 
 See [tools/moderate-comments/README.md](../tools/moderate-comments/README.md).
 
-News bot invocation example:
+Grokbot flow (no `XAI_API_KEY` — the bot moderates with its own access):
 
 ```bash
 export GOOGLE_APPLICATION_CREDENTIALS=/secure/path/sa.json
-export XAI_API_KEY=...
-node /path/to/News/tools/moderate-comments/moderate.js
+npm run moderate:list > pending.json
+# Grokbot produces verdicts.json from pending.json + rules
+npm run moderate:apply < verdicts.json
 ```
 
 ## Rules tests

@@ -1,0 +1,169 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function commentsEnabled() {
+      return get(/databases/$(database)/documents/siteConfig/comments).data.enabled == true;
+    }
+
+    function userDoc() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid));
+    }
+
+    function accountOldEnough() {
+      return userDoc().data.keys().hasAll(['createdAt'])
+        && request.time > userDoc().data.createdAt + duration.value(10, 'm');
+    }
+
+    function isString(val, minLen, maxLen) {
+      return val is string
+        && val.size() >= minLen
+        && val.size() <= maxLen;
+    }
+
+    function validCommentCreate() {
+      let d = request.resource.data;
+      return d.keys().hasOnly([
+          'postSlug', 'authorUid', 'authorName', 'body', 'createdAt', 'status'
+        ])
+        && isString(d.postSlug, 1, 300)
+        && d.authorUid == request.auth.uid
+        && isString(d.authorName, 1, 80)
+        && isString(d.body, 1, 2000)
+        && d.createdAt == request.time
+        && d.status == 'pending';
+    }
+
+    // Quota doc after this batch must point at this comment id and stay under caps.
+    function quotaTiedToComment(commentId) {
+      let after = getAfter(/databases/$(database)/documents/commentQuotas/$(request.auth.uid)).data;
+      return after.lastCommentId == commentId
+        && after.hourCount is int
+        && after.dayCount is int
+        && after.hourCount >= 1
+        && after.hourCount <= 5
+        && after.dayCount >= 1
+        && after.dayCount <= 20;
+    }
+
+    function quotaCreateValid() {
+      let d = request.resource.data;
+      return d.keys().hasOnly([
+          'hourWindowStart', 'hourCount', 'dayWindowStart', 'dayCount', 'lastCommentId'
+        ])
+        && d.hourWindowStart == request.time
+        && d.dayWindowStart == request.time
+        && d.hourCount == 1
+        && d.dayCount == 1
+        && d.lastCommentId is string
+        && d.lastCommentId.size() >= 1
+        && d.lastCommentId.size() <= 128;
+    }
+
+    function hourOk() {
+      let before = resource.data;
+      let after = request.resource.data;
+      return (
+          // Reset hour window
+          (request.time >= before.hourWindowStart + duration.value(1, 'h')
+            && after.hourWindowStart == request.time
+            && after.hourCount == 1)
+          ||
+          // Same hour window, increment by 1 under cap
+          (after.hourWindowStart == before.hourWindowStart
+            && after.hourCount == before.hourCount + 1
+            && after.hourCount <= 5)
+        );
+    }
+
+    function dayOk() {
+      let before = resource.data;
+      let after = request.resource.data;
+      return (
+          (request.time >= before.dayWindowStart + duration.value(24, 'h')
+            && after.dayWindowStart == request.time
+            && after.dayCount == 1)
+          ||
+          (after.dayWindowStart == before.dayWindowStart
+            && after.dayCount == before.dayCount + 1
+            && after.dayCount <= 20)
+        );
+    }
+
+    function quotaUpdateValid() {
+      let after = request.resource.data;
+      return after.keys().hasOnly([
+          'hourWindowStart', 'hourCount', 'dayWindowStart', 'dayCount', 'lastCommentId'
+        ])
+        && after.lastCommentId is string
+        && after.lastCommentId.size() >= 1
+        && after.lastCommentId.size() <= 128
+        && hourOk()
+        && dayOk();
+    }
+
+    match /siteConfig/{docId} {
+      allow read: if true;
+      allow write: if false;
+    }
+
+    match /users/{uid} {
+      allow read: if isOwner(uid);
+      allow create: if isOwner(uid)
+        && request.resource.data.keys().hasOnly(['createdAt'])
+        && request.resource.data.createdAt == request.time;
+      allow update, delete: if false;
+    }
+
+    match /commentQuotas/{uid} {
+      allow read: if isOwner(uid);
+      allow create: if isOwner(uid)
+        && commentsEnabled()
+        && isVerified()
+        && quotaCreateValid();
+      allow update: if isOwner(uid)
+        && commentsEnabled()
+        && isVerified()
+        && quotaUpdateValid();
+      allow delete: if false;
+    }
+
+    match /comments/{commentId} {
+      // Approved comments are public. Authors can read their own on any status.
+      allow read: if resource.data.status == 'approved'
+        || (isSignedIn() && resource.data.authorUid == request.auth.uid);
+
+      allow create: if commentsEnabled()
+        && isVerified()
+        && accountOldEnough()
+        && validCommentCreate()
+        && quotaTiedToComment(commentId);
+
+      allow update: if false;
+
+      allow delete: if isSignedIn()
+        && resource.data.authorUid == request.auth.uid;
+    }
+
+    // Private moderation notes — Admin SDK / console only.
+    match /commentModeration/{id} {
+      allow read, write: if false;
+    }
+
+    // Daily Grok call counter for the moderation script (Admin SDK only).
+    match /moderationMeta/{id} {
+      allow read, write: if false;
+    }
+  }
+}

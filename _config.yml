@@ -5,6 +5,18 @@ url: "https://the-cmp-branch.github.io"
 baseurl: "/News"
 goatcounter: "https://the-cmp-branch.goatcounter.com/count"
 
+# Comments (Firebase). Keep false until the Firebase project, App Check, and
+# siteConfig/comments kill switch are ready. Public web config is safe to commit.
+comments_enabled: true
+firebase:
+  apiKey: "AIzaSyDlI2fCaKgRDBmWc3iQWlcen62v_brukfU"
+  authDomain: "the-cmp-branch.firebaseapp.com"
+  projectId: "the-cmp-branch"
+  appId: "1:758762153852:web:cd3c1a81d9dc55932be6f9"
+  # App Check reCAPTCHA Enterprise site key from Google Cloud Fraud Defense (public).
+  # Classic reCAPTCHA v3 keys will not work. Leave empty to skip App Check in the client.
+  appCheckSiteKey: "6Lfy0zguAAAAAAntdTpGkODw8W3wr9jUHF8_sszA"
+
 # Seasonal decorations — set to a season id (e.g. "christmas") to force it on;
 # clear to "" so production uses the calendar windows in _data/seasons.yml.
 season_override: ""
@@ -37,6 +49,15 @@ exclude:
   - assets/*.old
   - assets/logo-reference.jpg
   - assets/logo-approved.jpg
+  - tools/
+  - docs/
+  - firebase.json
+  - firestore.rules
+  - firestore.indexes.json
+  - .firebaserc
+  - package.json
+  - package-lock.json
+  - node_modules/
 
 # Default front matter
 defaults:

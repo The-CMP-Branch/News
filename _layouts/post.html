@@ -32,6 +32,10 @@ layout: default
         <p><strong>Source:</strong> <a href="{{ page.source_url }}" target="_blank" rel="noopener noreferrer">{{ page.source_name | default: "Original article" }}</a></p>
     </footer>
     {% endif %}
+
+    {% if site.comments_enabled %}
+    {% include comments.html %}
+    {% endif %}
     
     <div class="post-navigation">
         <a href="{{ '/' | relative_url }}" class="btn">← Back to news</a>

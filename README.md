@@ -51,6 +51,12 @@ Visit `http://localhost:4000/News/` in your browser to preview.
 
 Set `season_override` in `_config.yml` to a season id (for example `"christmas"`, `"stdavid"`, `"stpatrick"`, `"stgeorge"`, `"standrew"`) to force that look on while previewing. Clear it to `""` before merging so the live site follows the date windows in `_data/seasons.yml`.
 
+### Comments (optional, off by default)
+
+Post comments use Firebase Auth + Firestore on the free Spark plan, with Grok moderation run by the news bot. They stay disabled until you configure Firebase and set `comments_enabled: true`.
+
+See [docs/comments.md](docs/comments.md) for console setup, App Check, the kill switch, quotas, and how to run moderation.
+
 ## Adding a News Article
 
 ### Quick Start
@@ -147,6 +153,7 @@ News/
 - **Markdown**: Article format with YAML front matter
 - **GitHub Pages**: Free hosting, automatic builds from `main` branch
 - **No custom Actions required**: Jekyll is built-in to GitHub Pages
+- **Comments (optional)**: Firebase Auth + Firestore + Grok moderation — see [docs/comments.md](docs/comments.md)
 
 ## Maintenance
 

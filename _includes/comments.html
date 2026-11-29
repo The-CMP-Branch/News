@@ -1,0 +1,102 @@
+{%- comment -%}
+  Mounted only when site.comments_enabled is true (see _config.yml).
+  Skips loading Firebase when public config is incomplete.
+{%- endcomment -%}
+{%- assign fb = site.firebase -%}
+{%- assign firebase_ready = false -%}
+{%- if fb.apiKey != "" and fb.authDomain != "" and fb.projectId != "" and fb.appId != "" -%}
+  {%- assign firebase_ready = true -%}
+{%- endif -%}
+
+<section class="comments" id="comments"
+         data-post-slug="{{ page.url | relative_url }}"
+         {% if firebase_ready %}
+         data-firebase-api-key="{{ fb.apiKey | escape }}"
+         data-firebase-auth-domain="{{ fb.authDomain | escape }}"
+         data-firebase-project-id="{{ fb.projectId | escape }}"
+         data-firebase-app-id="{{ fb.appId | escape }}"
+         {% if fb.appCheckSiteKey and fb.appCheckSiteKey != "" %}
+         data-firebase-app-check-site-key="{{ fb.appCheckSiteKey | escape }}"
+         {% endif %}
+         {% endif %}>
+  <h2 class="comments-title">Comments</h2>
+
+  {% unless firebase_ready %}
+  <p class="comments-unavailable">Comments are not configured yet.</p>
+  {% else %}
+  <div id="comments-status" class="comments-status" hidden></div>
+
+  <div id="comments-list" class="comments-list" aria-live="polite">
+    <p class="comments-loading">Loading comments…</p>
+  </div>
+
+  <div id="comments-auth" class="comments-auth" hidden>
+    <div id="comments-auth-signed-out" class="comments-auth-panel" hidden>
+      <p class="comments-auth-lead">Sign in to leave a comment. Comments are moderated before they appear.</p>
+      <div class="comments-auth-actions">
+        <button type="button" class="btn btn-secondary" id="comments-google-btn">Sign in with Google</button>
+        <button type="button" class="btn btn-secondary" id="comments-email-toggle">Email sign in</button>
+      </div>
+      <form id="comments-email-form" class="comments-email-form" hidden>
+        <label class="comments-label" for="comments-email">Email</label>
+        <input type="email" id="comments-email" name="email" autocomplete="email" required>
+        <label class="comments-label" for="comments-password">Password</label>
+        <input type="password" id="comments-password" name="password" autocomplete="current-password" required minlength="6">
+        <label class="comments-label" for="comments-display-name">Display name <span class="comments-optional">(new accounts)</span></label>
+        <input type="text" id="comments-display-name" name="displayName" autocomplete="nickname" maxlength="40">
+        <div class="comments-auth-actions">
+          <button type="submit" class="btn" id="comments-email-signin">Sign in</button>
+          <button type="button" class="btn btn-secondary" id="comments-email-register">Create account</button>
+          <button type="button" class="comments-link-btn" id="comments-forgot-password">Forgot password?</button>
+        </div>
+        <p class="comments-hint">New accounts must verify their email before commenting. Accounts also wait 10 minutes before the first comment.</p>
+      </form>
+    </div>
+
+    <div id="comments-auth-signed-in" class="comments-auth-panel" hidden>
+      <p class="comments-user-line">
+        Signed in as <strong id="comments-user-name"></strong>
+        <button type="button" class="comments-link-btn" id="comments-account-toggle">Account</button>
+        <button type="button" class="comments-link-btn" id="comments-signout-btn">Sign out</button>
+      </p>
+      <p id="comments-verify-hint" class="comments-hint" hidden>
+        Please verify your email, then refresh this page.
+        <button type="button" class="comments-link-btn" id="comments-resend-verify">Resend verification</button>
+      </p>
+
+      <div id="comments-account-panel" class="comments-account-panel" hidden>
+        <h3 class="comments-account-heading">Account</h3>
+        <form id="comments-account-name-form" class="comments-account-form">
+          <label class="comments-label" for="comments-account-display-name">Display name</label>
+          <input type="text" id="comments-account-display-name" name="displayName" maxlength="40" autocomplete="nickname" required>
+          <button type="submit" class="btn btn-secondary">Save display name</button>
+          <p class="comments-hint">Applies to new comments. Existing comments keep the name they were posted with.</p>
+        </form>
+        <form id="comments-account-password-form" class="comments-account-form" hidden>
+          <label class="comments-label" for="comments-account-current-password">Current password</label>
+          <input type="password" id="comments-account-current-password" name="currentPassword" autocomplete="current-password" required minlength="6">
+          <label class="comments-label" for="comments-account-new-password">New password</label>
+          <input type="password" id="comments-account-new-password" name="newPassword" autocomplete="new-password" required minlength="6">
+          <button type="submit" class="btn btn-secondary">Change password</button>
+        </form>
+        <p id="comments-account-google-hint" class="comments-hint" hidden>
+          You signed in with Google. Change your Google account password there if needed.
+        </p>
+      </div>
+
+      <form id="comments-compose" class="comments-compose" hidden>
+        <label class="comments-label" for="comments-body">Your comment</label>
+        <textarea id="comments-body" name="body" rows="4" maxlength="2000" required placeholder="Keep it civil and on-topic."></textarea>
+        <div class="comments-compose-footer">
+          <span class="comments-char-count"><span id="comments-char-count">0</span> / 2000</span>
+          <button type="submit" class="btn" id="comments-submit">Post comment</button>
+        </div>
+      </form>
+    </div>
+  </div>
+  {% endunless %}
+</section>
+
+{% if firebase_ready %}
+<script type="module" src="{{ '/assets/js/comments.js' | relative_url }}"></script>
+{% endif %}

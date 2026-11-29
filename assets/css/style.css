@@ -476,10 +476,264 @@ main.container {
     border-radius: 6px;
     font-weight: 600;
     transition: background-color 0.2s ease;
+    border: none;
+    cursor: pointer;
+    font-family: inherit;
+    font-size: 0.95rem;
 }
 
 .btn:hover {
     background-color: #00A651;
+}
+
+.btn:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+}
+
+.btn-secondary {
+    background-color: transparent;
+    color: #1B365D;
+    border: 2px solid #1B365D;
+}
+
+.btn-secondary:hover {
+    background-color: #1B365D;
+    color: white;
+}
+
+/* Comments */
+.comments {
+    margin-top: 2.5rem;
+    padding-top: 1.5rem;
+    border-top: 2px solid #D0D0D0;
+}
+
+.comments-title {
+    color: #1B365D;
+    font-size: 1.5rem;
+    margin: 0 0 1rem;
+}
+
+.comments-status {
+    margin-bottom: 1rem;
+    padding: 0.75rem 1rem;
+    border-radius: 6px;
+    font-size: 0.95rem;
+}
+
+.comments-status-info {
+    background-color: #E8F5EE;
+    color: #1B365D;
+    border: 1px solid #00A651;
+}
+
+.comments-status-error {
+    background-color: #FDECEC;
+    color: #8B1A1A;
+    border: 1px solid #D9534F;
+}
+
+.comments-list {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+    margin-bottom: 1.5rem;
+}
+
+.comments-loading,
+.comments-empty,
+.comments-unavailable {
+    color: #1B365D;
+    opacity: 0.75;
+    margin: 0;
+}
+
+.comment {
+    background-color: white;
+    border: 1px solid #D0D0D0;
+    border-radius: 8px;
+    padding: 1rem 1.25rem;
+}
+
+.comment-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem 0.75rem;
+    margin-bottom: 0.5rem;
+    font-size: 0.9rem;
+    color: #1B365D;
+}
+
+.comment-author {
+    font-weight: 600;
+}
+
+.comment-time {
+    opacity: 0.7;
+}
+
+.comment-badge {
+    font-size: 0.75rem;
+    font-weight: 600;
+    padding: 0.15rem 0.5rem;
+    border-radius: 999px;
+    text-transform: uppercase;
+    letter-spacing: 0.02em;
+}
+
+.comment-badge-pending {
+    background-color: #FFF3CD;
+    color: #856404;
+}
+
+.comment-badge-rejected {
+    background-color: #FDECEC;
+    color: #8B1A1A;
+}
+
+.comment-badge-held {
+    background-color: #E7F1FF;
+    color: #1B365D;
+}
+
+.comment-body {
+    margin: 0;
+    white-space: pre-wrap;
+    word-wrap: break-word;
+    color: #1B365D;
+    line-height: 1.5;
+}
+
+.comments-auth {
+    background-color: #F5EFE0;
+    border: 1px solid #D0D0D0;
+    border-radius: 8px;
+    padding: 1.25rem;
+}
+
+.comments-auth-lead,
+.comments-user-line,
+.comments-hint {
+    margin: 0 0 0.75rem;
+    color: #1B365D;
+}
+
+.comments-hint {
+    font-size: 0.9rem;
+    opacity: 0.85;
+}
+
+.comments-optional {
+    font-weight: 400;
+    opacity: 0.7;
+}
+
+.comments-auth-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+    margin-bottom: 0.75rem;
+}
+
+.comments-email-form,
+.comments-compose {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    margin-top: 0.5rem;
+}
+
+.comments-label {
+    font-weight: 600;
+    font-size: 0.9rem;
+    color: #1B365D;
+}
+
+.comments-email-form input,
+.comments-compose textarea {
+    font-family: inherit;
+    font-size: 1rem;
+    padding: 0.6rem 0.75rem;
+    border: 1px solid #D0D0D0;
+    border-radius: 6px;
+    color: #1B365D;
+    background: white;
+}
+
+.comments-compose textarea {
+    resize: vertical;
+    min-height: 6rem;
+}
+
+.comments-compose-footer {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+}
+
+.comments-char-count {
+    font-size: 0.85rem;
+    color: #1B365D;
+    opacity: 0.7;
+}
+
+.comments-link-btn {
+    background: none;
+    border: none;
+    color: #00A651;
+    font-weight: 600;
+    cursor: pointer;
+    font-family: inherit;
+    font-size: inherit;
+    padding: 0;
+    text-decoration: underline;
+}
+
+.comments-link-btn:hover {
+    color: #1B365D;
+}
+
+.comments-account-panel {
+    margin: 0 0 1.25rem;
+    padding: 1rem;
+    background: white;
+    border: 1px solid #D0D0D0;
+    border-radius: 6px;
+}
+
+.comments-account-heading {
+    margin: 0 0 0.75rem;
+    font-size: 1.1rem;
+    color: #1B365D;
+}
+
+.comments-account-form {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    margin-bottom: 1rem;
+}
+
+.comments-account-form:last-child {
+    margin-bottom: 0;
+}
+
+.comments-account-form input {
+    font-family: inherit;
+    font-size: 1rem;
+    padding: 0.6rem 0.75rem;
+    border: 1px solid #D0D0D0;
+    border-radius: 6px;
+    color: #1B365D;
+    background: white;
+}
+
+.comments-account-form .btn {
+    align-self: flex-start;
 }
 
 /* Footer */

@@ -546,6 +546,13 @@ main.container {
     justify-content: center;
 }
 
+.comments-later-note {
+    margin: 0.25rem 0 0;
+    color: #1B365D;
+    opacity: 0.75;
+    font-size: 0.9rem;
+}
+
 .comments-loading,
 .comments-empty,
 .comments-unavailable {

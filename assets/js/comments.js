@@ -137,10 +137,17 @@ async function boot(rootEl) {
   }
 
   function renderThread() {
-    const comments = thread.isAdmin ? thread.shown : mergeComments(thread.shown, thread.own);
+    let comments = thread.shown;
+    let laterOwn = [];
+    if (!thread.isAdmin) {
+      const parts = partitionOwnComments(thread.shown, thread.own, thread.hasMore);
+      comments = mergeComments(thread.shown, parts.inWindow);
+      laterOwn = parts.later;
+    }
     renderList(listEl, comments, thread.uid, db, thread.isAdmin, {
       hasMore: thread.hasMore,
       loadingMore: thread.loadingMore,
+      laterOwn,
       onLoadMore: () => loadMore(),
       onDeleted: (id) => {
         const drop = (c) => c.id !== id;
@@ -780,16 +787,40 @@ function mergeComments(approved, own) {
   for (const c of own) {
     if (!byId.has(c.id)) byId.set(c.id, c);
   }
-  return Array.from(byId.values()).sort((a, b) => {
-    const at = a.createdAt ? a.createdAt.getTime() : 0;
-    const bt = b.createdAt ? b.createdAt.getTime() : 0;
-    return at - bt;
-  });
+  return Array.from(byId.values()).sort((a, b) => commentTime(a) - commentTime(b));
+}
+
+function commentTime(c) {
+  return c?.createdAt ? c.createdAt.getTime() : 0;
+}
+
+// The loaded page is a contiguous oldest-first prefix of the public thread.
+// Own comments newer than that prefix must not be inserted at the end, or they
+// look like the next comments while older public ones are still unloaded.
+function partitionOwnComments(shown, own, hasMore) {
+  if (!hasMore) return { inWindow: own, later: [] };
+  if (!shown.length) {
+    return { inWindow: [], later: own.slice().sort((a, b) => commentTime(a) - commentTime(b)) };
+  }
+  let windowEnd = 0;
+  for (const c of shown) {
+    const t = commentTime(c);
+    if (t > windowEnd) windowEnd = t;
+  }
+  const inWindow = [];
+  const later = [];
+  for (const c of own) {
+    if (commentTime(c) <= windowEnd) inWindow.push(c);
+    else later.push(c);
+  }
+  later.sort((a, b) => commentTime(a) - commentTime(b));
+  return { inWindow, later };
 }
 
 function renderList(listEl, comments, currentUid, db, isAdminUser = false, ui = {}) {
+  const laterOwn = ui.laterOwn || [];
   listEl.replaceChildren();
-  if (!comments.length) {
+  if (!comments.length && !laterOwn.length) {
     const empty = document.createElement("p");
     empty.className = "comments-empty";
     empty.textContent = "No comments yet.";
@@ -810,6 +841,15 @@ function renderList(listEl, comments, currentUid, db, isAdminUser = false, ui = 
     btn.addEventListener("click", () => ui.onLoadMore?.());
     more.appendChild(btn);
     listEl.appendChild(more);
+  }
+  if (laterOwn.length) {
+    const note = document.createElement("p");
+    note.className = "comments-later-note";
+    note.textContent = "Your comments below come later in this thread. Load more to see them in order.";
+    listEl.appendChild(note);
+    for (const c of laterOwn) {
+      listEl.appendChild(commentElement(c, currentUid, db, isAdminUser, ui));
+    }
   }
 }
 

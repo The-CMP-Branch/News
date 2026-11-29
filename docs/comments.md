@@ -108,7 +108,7 @@ Those web values are public by design. Never commit the service-account private 
 - **Grok daily cap** (default 100) in `moderationMeta/grokCalls-YYYY-MM-DD`, incremented inside a transaction per applied verdict.
 - Comment bodies may use limited Markdown (emphasis, lists, links, code). The client uses vendored `marked` + `DOMPurify` under `assets/js/vendor/` (not a live CDN) and sanitizes before `innerHTML`. Moderation still sees the raw string.
 - Auth error messages do not reveal whether an email is already registered. New passwords must be at least 8 characters in the UI.
-- The public thread is paged (20 comments, oldest first, then newer pages). Admins page every status the same way. A signed-in reader also sees up to 100 of their own comments on that post, including ones that are not public yet.
+- The public thread is paged (20 comments, oldest first, then newer pages). Admins page every status the same way. A signed-in reader also sees up to 100 of their own comments on that post, including ones that are not public yet. Their comments that fall inside the loaded page stay in order. Newer ones of theirs are listed after **Load more comments**, so they are not shown as the next comments while older public ones are still unloaded.
 - Users can delete their Auth account from the account panel (type `delete` to confirm). The profile doc is removed. The quota doc is kept so the rate limit cannot be reset.
 - Authors and **admins** soft-remove comments (`status: removed`, `body: ""`) so readers see “This comment has been removed”. Admins can approve/reject any comment; approving requires a non-empty body. Hard-delete is admin-only. Clients cannot set the admin flag.
 

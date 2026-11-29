@@ -1,7 +1,7 @@
 ---
 layout: default
 title: About
-description: "About The CMP Branch: a community-run RISC OS news site, its editorial policy, and how to suggest news or subscribe to the feed."
+description: "About The CMP Branch: a community-run RISC OS news site, editorial policy, privacy (including comments), and how to suggest news or subscribe."
 ---
 
 <div class="about-content" markdown="1">
@@ -39,9 +39,40 @@ You don't need to write the article. Just tell us what the news is and link to w
 
 You'll need a free GitHub account to open an issue.
 
-## Visitor counts
+## Privacy
+
+### Visitor counts
 
 We count page views with [GoatCounter](https://www.goatcounter.com/), which does not use cookies and does not collect personal information. Numbers only — not identities.
+
+### Comments
+
+Some articles may allow comments. Commenting is optional. Reading the site does not require an account.
+
+If you choose to comment, you sign in with **email and password** or **Google** through [Firebase Authentication](https://firebase.google.com/products/auth). We store:
+
+- Your account identifiers (such as email, when you use email sign-in, and a Firebase user id)
+- The **display name** you choose (shown next to comments)
+- The **text of comments** you post, linked to the article
+- Simple **rate-limit counters** so one account cannot flood the site
+
+Comments are **moderated** before they appear publicly. Moderation may use automated tools; unclear cases can be held for a human. Site maintainers may also approve, reject, or remove any comment if automated moderation gets it wrong. A removed comment remains as a placeholder that says “This comment has been removed.” Removing a comment deletes its text. We do not sell comment or account data.
+
+Abuse prevention may use Firebase **App Check** with Google reCAPTCHA Enterprise (Fraud Defense). That checks that requests come from a real browser on this site. We do not use it to build advertising profiles.
+
+Published comments are public on the article page. Limited Markdown (for example emphasis, lists, links, and code) may be used in comment text; it is sanitized before display.
+
+### Delete your comment account
+
+1. Open any article that shows the comments section and sign in.
+2. Open **Account** (person icon).
+3. Under **Delete account**, type `delete` to confirm.
+4. Email accounts must enter their current password. Google accounts confirm with a Google sign-in prompt.
+5. Choose **Delete my account**.
+
+That removes your sign-in account and profile. Rate-limit counters are kept because they contain no personal data. **Comments you already posted stay on the site** with the display name they were published under. To remove a specific comment you wrote, use **Delete** on that comment while signed in (before you delete the account); the text is cleared and readers see “This comment has been removed.”
+
+For other privacy questions, open an issue on our [GitHub repository](https://github.com/The-CMP-Branch/News).
 
 ## Contact
 

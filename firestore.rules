@@ -1,0 +1,246 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function isAdmin() {
+      return isSignedIn()
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('admin', false) == true;
+    }
+
+    function commentsEnabled() {
+      return get(/databases/$(database)/documents/siteConfig/comments).data.enabled == true;
+    }
+
+    function userDoc() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid));
+    }
+
+    function softRemoveUpdate() {
+      let changed = request.resource.data.diff(resource.data).affectedKeys();
+      let after = request.resource.data;
+      return changed.hasOnly(['status', 'body'])
+        && after.status == 'removed'
+        && after.body == '';
+    }
+
+    function adminStatusOnlyUpdate() {
+      let changed = request.resource.data.diff(resource.data).affectedKeys();
+      let after = request.resource.data;
+      return isAdmin() && (
+        // Approve requires non-empty body (cannot republish a cleared removed comment).
+        (changed.hasOnly(['status'])
+          && after.status == 'approved'
+          && resource.data.body is string
+          && resource.data.body.size() > 0)
+        ||
+        (changed.hasOnly(['status'])
+          && after.status in ['rejected', 'held'])
+        ||
+        // Remove: readers may see a placeholder, so the text has to go in the same write.
+        softRemoveUpdate()
+        ||
+        (changed.hasOnly(['status'])
+          && after.status == 'removed'
+          && resource.data.body == '')
+      );
+    }
+
+    // Staff titles and the site name are not allowed as a commenter's display name.
+    // Letters/digits ASCII only so lookalike Unicode cannot impersonate staff.
+    function validDisplayName(name) {
+      return isString(name, 1, 40)
+        && name.matches('^[A-Za-z0-9]+([ ._-]*[A-Za-z0-9]+)*$')
+        && !name.matches('(?i)^(admin|administrator|moderator|mod|editor|the cmp branch|cmp branch|cmp|news admin|site admin)$');
+    }
+
+    function validUserCreate() {
+      let data = request.resource.data;
+      return (data.keys().hasOnly(['createdAt'])
+          && data.createdAt == request.time)
+        || (data.keys().hasOnly(['createdAt', 'displayName'])
+          && data.createdAt == request.time
+          && validDisplayName(data.displayName));
+    }
+
+    function accountOldEnough() {
+      return userDoc().data.keys().hasAll(['createdAt'])
+        && request.time > userDoc().data.createdAt + duration.value(10, 'm');
+    }
+
+    // Set manually in the console: users/{uid}.banned = true
+    function isBanned() {
+      return exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('banned', false) == true;
+    }
+
+    function isString(val, minLen, maxLen) {
+      return val is string
+        && val.size() >= minLen
+        && val.size() <= maxLen;
+    }
+
+    function validCommentCreate() {
+      let d = request.resource.data;
+      return d.keys().hasOnly([
+          'postSlug', 'authorUid', 'authorName', 'body', 'createdAt', 'status'
+        ])
+        && isString(d.postSlug, 1, 300)
+        && d.authorUid == request.auth.uid
+        && validDisplayName(d.authorName)
+        && d.authorName == userDoc().data.displayName
+        && isString(d.body, 1, 2000)
+        && d.createdAt == request.time
+        && d.status == 'pending';
+    }
+
+    // Quota doc after this batch must point at this comment id, have moved there
+    // in this request (so an id cannot be reused), and stay under the caps.
+    function quotaTiedToComment(commentId) {
+      let path = /databases/$(database)/documents/commentQuotas/$(request.auth.uid);
+      let after = getAfter(path).data;
+      return after.lastCommentId == commentId
+        && after.hourCount is int
+        && after.dayCount is int
+        && after.hourCount >= 1
+        && after.hourCount <= 5
+        && after.dayCount >= 1
+        && after.dayCount <= 20
+        && (!exists(path) || get(path).data.lastCommentId != commentId);
+    }
+
+    function quotaCreateValid() {
+      let d = request.resource.data;
+      return d.keys().hasOnly([
+          'hourWindowStart', 'hourCount', 'dayWindowStart', 'dayCount', 'lastCommentId'
+        ])
+        && d.hourWindowStart == request.time
+        && d.dayWindowStart == request.time
+        && d.hourCount == 1
+        && d.dayCount == 1
+        && d.lastCommentId is string
+        && d.lastCommentId.size() >= 1
+        && d.lastCommentId.size() <= 128;
+    }
+
+    function hourOk() {
+      let before = resource.data;
+      let after = request.resource.data;
+      return (
+          // Reset hour window
+          (request.time >= before.hourWindowStart + duration.value(1, 'h')
+            && after.hourWindowStart == request.time
+            && after.hourCount == 1)
+          ||
+          // Same hour window, increment by 1 under cap
+          (after.hourWindowStart == before.hourWindowStart
+            && after.hourCount == before.hourCount + 1
+            && after.hourCount <= 5)
+        );
+    }
+
+    function dayOk() {
+      let before = resource.data;
+      let after = request.resource.data;
+      return (
+          (request.time >= before.dayWindowStart + duration.value(24, 'h')
+            && after.dayWindowStart == request.time
+            && after.dayCount == 1)
+          ||
+          (after.dayWindowStart == before.dayWindowStart
+            && after.dayCount == before.dayCount + 1
+            && after.dayCount <= 20)
+        );
+    }
+
+    function quotaUpdateValid() {
+      let after = request.resource.data;
+      return after.keys().hasOnly([
+          'hourWindowStart', 'hourCount', 'dayWindowStart', 'dayCount', 'lastCommentId'
+        ])
+        && after.lastCommentId is string
+        && after.lastCommentId.size() >= 1
+        && after.lastCommentId.size() <= 128
+        && hourOk()
+        && dayOk();
+    }
+
+    match /siteConfig/{docId} {
+      allow read: if true;
+      allow write: if false;
+    }
+
+    match /users/{uid} {
+      allow read: if isOwner(uid);
+      allow create: if isOwner(uid) && validUserCreate();
+      // Display name only. createdAt, admin, and banned cannot be changed from the client.
+      allow update: if isOwner(uid)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['displayName'])
+        && validDisplayName(request.resource.data.displayName);
+      allow delete: if isOwner(uid);
+    }
+
+    match /commentQuotas/{uid} {
+      allow read: if isOwner(uid);
+      allow create: if isOwner(uid)
+        && commentsEnabled()
+        && isVerified()
+        && !isBanned()
+        && quotaCreateValid();
+      allow update: if isOwner(uid)
+        && commentsEnabled()
+        && isVerified()
+        && !isBanned()
+        && quotaUpdateValid();
+      // Clients must not delete this. A fresh create would reset the counters.
+      allow delete: if false;
+    }
+
+    match /comments/{commentId} {
+      // Approved text is public. A removed comment is public only after its body
+      // has been cleared, so the page can show a placeholder without the text.
+      // Authors and admins can read any status.
+      allow read: if resource.data.status == 'approved'
+        || (resource.data.status == 'removed' && resource.data.body == '')
+        || (isSignedIn() && resource.data.authorUid == request.auth.uid)
+        || isAdmin();
+
+      allow create: if commentsEnabled()
+        && isVerified()
+        && !isBanned()
+        && accountOldEnough()
+        && validCommentCreate()
+        && quotaTiedToComment(commentId);
+
+      // Admins moderate any status; authors may only soft-remove their own (placeholder).
+      allow update: if adminStatusOnlyUpdate()
+        || (isSignedIn()
+          && resource.data.authorUid == request.auth.uid
+          && softRemoveUpdate());
+
+      // Hard delete is admin-only cleanup. Authors soft-remove instead.
+      allow delete: if isAdmin();
+    }
+
+    // Private moderation notes — Admin SDK / console only.
+    match /commentModeration/{id} {
+      allow read, write: if false;
+    }
+
+    // Daily Grok call counter for the moderation script (Admin SDK only).
+    match /moderationMeta/{id} {
+      allow read, write: if false;
+    }
+  }
+}

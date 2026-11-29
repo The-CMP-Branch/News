@@ -4,13 +4,26 @@ _site/
 .jekyll-cache/
 .jekyll-metadata
 
-# Ruby
+# Ruby (root Bundler path only — do not ignore assets/js/vendor/)
 Gemfile.lock
-vendor/
+/vendor/
 .bundle/
+
+# Node / Firebase tooling
+node_modules/
+tools/moderate-comments/node_modules/
+.firebase/
+firebase-debug.log
+firestore-debug.log
+ui-debug.log
+.env
+.env.*
+*-firebase-adminsdk-*.json
+**/service-account*.json
 
 # macOS
 .DS_Store
 
 # Windows
 Thumbs.db
+

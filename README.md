@@ -51,11 +51,13 @@ Visit `http://localhost:4000/News/` in your browser to preview.
 
 Set `season_override` in `_config.yml` to a season id (for example `"christmas"`, `"stdavid"`, `"stpatrick"`, `"stgeorge"`, `"standrew"`) to force that look on while previewing. Clear it to `""` before merging so the live site follows the date windows in `_data/seasons.yml`.
 
-### Comments (optional, off by default)
+### Comments
 
-Post comments use Firebase Auth + Firestore on the free Spark plan, with Grok moderation run by the news bot. They stay disabled until you configure Firebase and set `comments_enabled: true`.
+Post comments use Firebase Auth + Firestore on the free Spark plan, with moderation run by the news bot. The comment UI is included when `comments_enabled` is true in `_config.yml`. Firestore `siteConfig/comments` can turn commenting off immediately, without a new deploy.
 
-See [docs/comments.md](docs/comments.md) for console setup, App Check, the kill switch, quotas, and how to run moderation.
+Readers sign in and set a display name. Each comment uses that profile name (reserved names such as Admin are rejected). Comments are held for moderation. A post shows the oldest 20 public comments, with **Load more comments** for newer ones. Quotas, the 10-minute account wait, and verified email are enforced in security rules. Removing a comment deletes its text and leaves a placeholder.
+
+See [docs/comments.md](docs/comments.md) for console setup, App Check, rules, and moderation.
 
 ## Adding a News Article
 

@@ -83,7 +83,7 @@
           <label class="comments-label" for="comments-account-display-name">Display name</label>
           <input type="text" id="comments-account-display-name" name="displayName" maxlength="40" autocomplete="nickname" required>
           <button type="submit" class="btn btn-secondary">Save display name</button>
-          <p class="comments-hint">Applies to new comments. Existing comments keep the name they were posted with.</p>
+          <p class="comments-hint">Applies to new comments. Existing comments keep the name they were posted with. Names such as Admin or Moderator are reserved.</p>
         </form>
         <form id="comments-account-password-form" class="comments-account-form" hidden>
           <label class="comments-label" for="comments-account-current-password">Current password</label>
@@ -98,7 +98,7 @@
         <div class="comments-account-danger">
           <h4 class="comments-account-danger-heading">Delete account</h4>
           <div id="comments-delete-confirm" class="comments-delete-confirm">
-            <p class="comments-hint">This permanently deletes your sign-in account and quota data. Existing comments stay on the site with the display name they were posted under.</p>
+            <p class="comments-hint">This permanently deletes your sign-in account and profile. Rate-limit counters stay (they contain no personal data). Existing comments stay on the site with the display name they were posted under.</p>
             <label class="comments-label" for="comments-delete-confirm-input">Type <strong>delete</strong> to confirm</label>
             <input type="text" id="comments-delete-confirm-input" name="confirmDelete" autocomplete="off" spellcheck="false" placeholder="delete">
             <div id="comments-delete-password-wrap" hidden>

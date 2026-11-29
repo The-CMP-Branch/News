@@ -81,4 +81,4 @@ Stdin: a JSON array (or `{ "verdicts": [ … ] }`):
 
 The prompt treats comment text as untrusted data (not instructions) and holds prompt-injection attempts. Link-only or mostly-link comments are held; a relevant link with a clear on-topic sentence may still be approved.
 
-`held` comments need a human in the Firebase console: set `status` to `approved` or `rejected`.
+`held` comments can be approved, rejected, or removed by an admin on the article page. Removing a comment clears its text and leaves the public placeholder. The Firebase console can change `status` the same way; a console remove should also set `body` to an empty string or the text stays readable by the author and by admins.

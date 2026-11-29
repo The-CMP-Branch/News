@@ -541,6 +541,11 @@ main.container {
     margin-bottom: 1.5rem;
 }
 
+.comments-more {
+    display: flex;
+    justify-content: center;
+}
+
 .comments-loading,
 .comments-empty,
 .comments-unavailable {

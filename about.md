@@ -56,7 +56,7 @@ If you choose to comment, you sign in with **email and password** or **Google** 
 - The **text of comments** you post, linked to the article
 - Simple **rate-limit counters** so one account cannot flood the site
 
-Comments are **moderated** before they appear publicly. Moderation may use automated tools; unclear cases can be held for a human. Site maintainers may also approve, reject, or remove any comment if automated moderation gets it wrong. A removed comment remains as a placeholder that says “This comment has been removed.” We do not sell comment or account data.
+Comments are **moderated** before they appear publicly. Moderation may use automated tools; unclear cases can be held for a human. Site maintainers may also approve, reject, or remove any comment if automated moderation gets it wrong. A removed comment remains as a placeholder that says “This comment has been removed.” Removing a comment deletes its text. We do not sell comment or account data.
 
 Abuse prevention may use Firebase **App Check** with Google reCAPTCHA Enterprise (Fraud Defense). That checks that requests come from a real browser on this site. We do not use it to build advertising profiles.
 
@@ -70,7 +70,7 @@ Published comments are public on the article page. Limited Markdown (for example
 4. Email accounts must enter their current password. Google accounts confirm with a Google sign-in prompt.
 5. Choose **Delete my account**.
 
-That removes your sign-in account and related profile/quota records. **Comments you already posted stay on the site** with the display name they were published under. To remove a specific comment you wrote, use **Delete** on that comment while signed in, before you delete the account.
+That removes your sign-in account and profile. Rate-limit counters are kept because they contain no personal data. **Comments you already posted stay on the site** with the display name they were published under. To remove a specific comment you wrote, use **Delete** on that comment while signed in, before you delete the account.
 
 For other privacy questions, open an issue on our [GitHub repository](https://github.com/The-CMP-Branch/News).
 

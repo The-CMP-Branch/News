@@ -28,9 +28,38 @@ service cloud.firestore {
     }
 
     function adminStatusOnlyUpdate() {
-      return isAdmin()
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status'])
-        && request.resource.data.status in ['approved', 'rejected', 'held', 'removed'];
+      let changed = request.resource.data.diff(resource.data).affectedKeys();
+      let after = request.resource.data;
+      return isAdmin() && (
+        // Approve, reject, or hold. Body stays as it was.
+        (changed.hasOnly(['status'])
+          && after.status in ['approved', 'rejected', 'held'])
+        ||
+        // Remove: readers may see a placeholder, so the text has to go in the same write.
+        (changed.hasOnly(['status', 'body'])
+          && after.status == 'removed'
+          && after.body == '')
+        ||
+        (changed.hasOnly(['status'])
+          && after.status == 'removed'
+          && resource.data.body == '')
+      );
+    }
+
+    // Staff titles and the site name are not allowed as a commenter's display name.
+    function validDisplayName(name) {
+      return isString(name, 1, 40)
+        && name.matches('^\\S(.*\\S)?$')
+        && !name.matches('(?i)^(admin|administrator|moderator|mod|editor|the cmp branch|cmp branch|cmp|news admin|site admin)$');
+    }
+
+    function validUserCreate() {
+      let data = request.resource.data;
+      return (data.keys().hasOnly(['createdAt'])
+          && data.createdAt == request.time)
+        || (data.keys().hasOnly(['createdAt', 'displayName'])
+          && data.createdAt == request.time
+          && validDisplayName(data.displayName));
     }
 
     function accountOldEnough() {
@@ -51,22 +80,26 @@ service cloud.firestore {
         ])
         && isString(d.postSlug, 1, 300)
         && d.authorUid == request.auth.uid
-        && isString(d.authorName, 1, 80)
+        && validDisplayName(d.authorName)
+        && d.authorName == userDoc().data.displayName
         && isString(d.body, 1, 2000)
         && d.createdAt == request.time
         && d.status == 'pending';
     }
 
-    // Quota doc after this batch must point at this comment id and stay under caps.
+    // Quota doc after this batch must point at this comment id, have moved there
+    // in this request (so an id cannot be reused), and stay under the caps.
     function quotaTiedToComment(commentId) {
-      let after = getAfter(/databases/$(database)/documents/commentQuotas/$(request.auth.uid)).data;
+      let path = /databases/$(database)/documents/commentQuotas/$(request.auth.uid);
+      let after = getAfter(path).data;
       return after.lastCommentId == commentId
         && after.hourCount is int
         && after.dayCount is int
         && after.hourCount >= 1
         && after.hourCount <= 5
         && after.dayCount >= 1
-        && after.dayCount <= 20;
+        && after.dayCount <= 20
+        && (!exists(path) || get(path).data.lastCommentId != commentId);
     }
 
     function quotaCreateValid() {
@@ -132,10 +165,11 @@ service cloud.firestore {
 
     match /users/{uid} {
       allow read: if isOwner(uid);
-      allow create: if isOwner(uid)
-        && request.resource.data.keys().hasOnly(['createdAt'])
-        && request.resource.data.createdAt == request.time;
-      allow update: if false;
+      allow create: if isOwner(uid) && validUserCreate();
+      // Display name only. createdAt and admin cannot be changed from the client.
+      allow update: if isOwner(uid)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['displayName'])
+        && validDisplayName(request.resource.data.displayName);
       allow delete: if isOwner(uid);
     }
 
@@ -149,13 +183,16 @@ service cloud.firestore {
         && commentsEnabled()
         && isVerified()
         && quotaUpdateValid();
-      allow delete: if isOwner(uid);
+      // Clients must not delete this. A fresh create would reset the counters.
+      allow delete: if false;
     }
 
     match /comments/{commentId} {
-      // Approved and removed (placeholder) are public. Authors and admins can read any status.
+      // Approved text is public. A removed comment is public only after its body
+      // has been cleared, so the page can show a placeholder without the text.
+      // Authors and admins can read any status.
       allow read: if resource.data.status == 'approved'
-        || resource.data.status == 'removed'
+        || (resource.data.status == 'removed' && resource.data.body == '')
         || (isSignedIn() && resource.data.authorUid == request.auth.uid)
         || isAdmin();
 

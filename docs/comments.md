@@ -1,22 +1,22 @@
 # Post comments (Firebase)
 
-Comments are **off by default**. This site stays on the Firebase **Spark (free)** plan: no Cloud Functions, no phone auth, no realtime listeners.
+Comments use the Firebase **Spark (free)** plan: no Cloud Functions, no phone auth, no realtime listeners. Two switches control them. `_config.yml` `comments_enabled` includes the UI in the static build. Firestore `siteConfig/comments.enabled` is the runtime kill switch.
 
 ## Architecture
 
 1. Readers sign in with **email/password** or **Google** (Firebase Auth).
 2. They submit a comment as `status: pending` in Firestore, in the same write batch as a per-uid quota document.
 3. Grokbot lists pending comments via `tools/moderate-comments/moderate.js list`, judges them with its own model access, then applies verdicts with `moderate.js apply`.
-4. The post page loads approved comments with one-shot `getDocs` only (no `onSnapshot`, no polling).
+4. The post page loads one page of public comments with one-shot `getDocs` (no `onSnapshot`, no polling). The oldest 20 come first. **Load more comments** fetches the next newer page. Public rows are approved comments, plus removed comments whose text has already been deleted.
 
 ## Feature flags
 
 | Switch | Where | Effect |
 |--------|--------|--------|
-| Build-time | `_config.yml` → `comments_enabled: false` | Omits the comment UI and Firebase SDK from the static build |
+| Build-time | `_config.yml` → `comments_enabled` | `true` includes the comment UI and Firebase SDK. `false` omits them |
 | Instant kill | Firestore `siteConfig/comments` → `{ enabled: false }` | Security rules reject every create; client hides the section after one `getDoc` |
 
-Turn the kill switch off in the Firebase console (or Admin SDK) without a git deploy. Keep `comments_enabled` false in git until App Check and rules are deployed.
+Turn the kill switch off in the Firebase console (or Admin SDK) without a git deploy. Enforce App Check on Firestore before setting `enabled` to `true` in production.
 
 ## Console setup (Spark)
 
@@ -100,14 +100,16 @@ Those web values are public by design. Never commit the service-account private 
 
 - **Verified email** required to create comments.
 - **Account age** ≥ 10 minutes (`users/{uid}.createdAt`).
-- **Per-uid quotas** (security rules): 5 comments / hour, 20 / day. Enforced via a batched quota doc + `getAfter`; not IP-based.
+- **Per-uid quotas** (security rules): 5 comments / hour, 20 / day. Enforced via a batched quota doc + `getAfter`. The quota doc must take a new comment id in that same write, so an id cannot be reused. Clients cannot delete the quota doc. Not IP-based.
+- **Display name** lives on `users/{uid}.displayName` (1–40 characters, no leading or trailing space). A comment’s `authorName` must match it. Reserved names (`admin`, `moderator`, `editor`, `mod`, `the cmp branch`, and a few close variants) are rejected. The website copies the Firebase Auth display name onto the profile; existing comments keep the name they were posted with.
 - **Pending-only creates**; clients cannot set `approved` or edit comments.
 - **Private** `commentModeration/{id}` (reason text) — no client read/write.
 - **App Check** (reCAPTCHA Enterprise / Fraud Defense) before going live.
 - **Grok daily cap** (default 100) in `moderationMeta/grokCalls-YYYY-MM-DD`.
 - Comment bodies may use limited Markdown (emphasis, lists, links, code). The client parses with marked and sanitizes with DOMPurify before `innerHTML`; raw HTML, images, and headings are stripped. Moderation still sees the raw string.
-- Users can delete their Auth account from the account panel (type `delete` to confirm). Profile and quota docs are removed; published comments remain with their stored display name.
-- **Admins** (manual `users/{uid}.admin = true`) can approve, reject, or soft-remove **any** comment on a post. Soft-remove sets `status: removed` and readers see “This comment has been removed”. Clients cannot set the admin flag.
+- The public thread is paged (20 comments, oldest first, then newer pages). Admins page every status the same way. A signed-in reader also sees up to 100 of their own comments on that post, including ones that are not public yet.
+- Users can delete their Auth account from the account panel (type `delete` to confirm). The profile doc is removed. The quota doc is kept so the rate limit cannot be reset; it stores counters and a comment id, not personal data. Published comments remain with their stored display name.
+- **Admins** (manual `users/{uid}.admin = true`) can approve, reject, or remove **any** comment on a post. Remove sets `status: removed` and `body` to an empty string in one write. Readers then see “This comment has been removed”. A removed comment that still has text is not public. Clients cannot set the admin flag.
 
 ## Admin accounts
 
@@ -118,7 +120,7 @@ Admins are assigned only in the Firebase console (or Admin SDK), never from the 
    - If the doc does not exist yet, create it with `createdAt` (timestamp) after they have signed in once on the site.
    - Add a boolean field `admin` = `true`.
 3. Redeploy rules if you have not already: `npm run deploy:firestore:rules` (and indexes: `npm run deploy:firestore:indexes`).
-4. Sign in as that user on a post page. You should see **Approve** / **Reject** / **Remove** on every comment, including held, pending, approved, and rejected.
+4. Sign in as that user on a post page. You should see **Approve** / **Reject** / **Remove** on every comment, including held, pending, approved, and rejected. **Remove** deletes the comment text. Deploy the composite indexes (`npm run deploy:firestore:indexes`) or the paged queries will fail.
 
 To revoke admin, set `admin` to `false` or delete the field.
 

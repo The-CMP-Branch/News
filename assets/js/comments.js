@@ -1,6 +1,7 @@
 /**
  * Post comments via Firebase Auth + Firestore.
  * One-shot reads only (getDoc / getDocs). No onSnapshot. No polling.
+ * The public thread is paged, oldest page first.
  */
 import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.0/firebase-app.js";
 import {
@@ -30,6 +31,7 @@ import {
   where,
   orderBy,
   limit,
+  startAfter,
   setDoc,
   updateDoc,
   writeBatch,
@@ -48,6 +50,20 @@ const DAY_MS = 24 * HOUR_MS;
 const HOUR_CAP = 5;
 const DAY_CAP = 20;
 const BODY_MAX = 2000;
+const PAGE_SIZE = 20;
+const NAME_MAX = 40;
+const RESERVED_DISPLAY_NAMES = new Set([
+  "admin",
+  "administrator",
+  "moderator",
+  "mod",
+  "editor",
+  "the cmp branch",
+  "cmp branch",
+  "cmp",
+  "news admin",
+  "site admin",
+]);
 
 const root = document.getElementById("comments");
 if (!root) {
@@ -101,6 +117,17 @@ async function boot(rootEl) {
   const bodyInput = document.getElementById("comments-body");
   const charCount = document.getElementById("comments-char-count");
 
+  const thread = {
+    streams: [],
+    pool: [],
+    shown: [],
+    own: [],
+    hasMore: false,
+    loadingMore: false,
+    isAdmin: false,
+    uid: null,
+  };
+
   // Kill switch — one getDoc. If off, hide UI and stop (no comment queries).
   const configSnap = await getDoc(doc(db, "siteConfig", "comments"));
   const enabled = configSnap.exists() && configSnap.data().enabled === true;
@@ -109,32 +136,116 @@ async function boot(rootEl) {
     return;
   }
 
+  function renderThread() {
+    const comments = thread.isAdmin ? thread.shown : mergeComments(thread.shown, thread.own);
+    renderList(listEl, comments, thread.uid, db, thread.isAdmin, {
+      hasMore: thread.hasMore,
+      loadingMore: thread.loadingMore,
+      onLoadMore: () => loadMore(),
+      onDeleted: (id) => {
+        const drop = (c) => c.id !== id;
+        thread.shown = thread.shown.filter(drop);
+        thread.own = thread.own.filter(drop);
+        thread.pool = thread.pool.filter(drop);
+        renderThread();
+      },
+      onStatus: (id, status, body) => {
+        const apply = (c) => (c.id === id ? { ...c, status, body } : c);
+        thread.shown = thread.shown.map(apply);
+        thread.own = thread.own.map(apply);
+        thread.pool = thread.pool.map(apply);
+        renderThread();
+      },
+    });
+  }
+
+  async function reloadThread(isAdminUser) {
+    thread.isAdmin = isAdminUser;
+    thread.streams = newCommentStreams(db, postSlug, isAdminUser);
+    thread.pool = [];
+    thread.shown = [];
+    thread.hasMore = false;
+    try {
+      const page = await takeCommentPage(thread);
+      thread.shown = page.comments;
+      thread.hasMore = page.hasMore;
+    } catch (err) {
+      console.error(err);
+      showStatus(rootEl, "Comments could not be loaded.", "error");
+    }
+    renderThread();
+  }
+
+  async function loadMore() {
+    if (thread.loadingMore || !thread.hasMore) return;
+    thread.loadingMore = true;
+    renderThread();
+    try {
+      clearStatus();
+      const page = await takeCommentPage(thread);
+      if (!page.comments.length) {
+        thread.hasMore = false;
+      } else {
+        thread.shown = thread.shown.concat(page.comments);
+        thread.hasMore = page.hasMore;
+      }
+    } catch (err) {
+      console.error(err);
+      showStatus(rootEl, "Could not load more comments.", "error");
+    } finally {
+      thread.loadingMore = false;
+      renderThread();
+    }
+  }
+
   authWrap.hidden = false;
   wireAuthUi(auth, db);
-  wireCompose(auth, db, postSlug, listEl, bodyInput, charCount);
+  wireCompose(auth, db, postSlug, bodyInput, charCount, (comment) => {
+    if (thread.isAdmin) thread.shown.push(comment);
+    else thread.own.push(comment);
+    renderThread();
+  });
 
-  // Public: approved + removed placeholders (one-shot).
-  const publicComments = await loadPublicComments(db, postSlug);
+  // Token refresh calls this again. Reload only when the viewer changes,
+  // so a loaded earlier page is not thrown away.
+  let loadedKey = "";
 
   onAuthStateChanged(auth, async (user) => {
     if (user) {
       signedOut.hidden = true;
       signedIn.hidden = false;
-      userNameEl.textContent = displayNameFor(user);
+      userNameEl.textContent = canonicalDisplayName(user);
       const verified = !!user.emailVerified;
       verifyHint.hidden = verified;
-      compose.hidden = !verified;
       syncAccountPanel(user);
-      await ensureUserDoc(db, user);
-      const isAdminUser = await checkIsAdmin(db, user.uid);
-      let comments;
-      if (isAdminUser) {
-        comments = await loadAllForAdmin(db, postSlug);
-      } else {
-        const own = await loadOwn(db, postSlug, user.uid);
-        comments = mergeComments(publicComments, own);
+      let nameOk = false;
+      try {
+        const ensured = await ensureUserDoc(db, user);
+        nameOk = ensured.ok;
+        if (!ensured.ok && verified) {
+          showStatus(rootEl, ensured.error, "error");
+        }
+      } catch (err) {
+        console.error(err);
+        showStatus(rootEl, "Could not save your display name.", "error");
       }
-      renderList(listEl, comments, user.uid, db, isAdminUser);
+      compose.hidden = !verified || !nameOk;
+      thread.uid = user.uid;
+      try {
+        const isAdminUser = await checkIsAdmin(db, user.uid);
+        const key = `${user.uid}:${isAdminUser ? "admin" : "member"}`;
+        if (loadedKey !== key) {
+          loadedKey = key;
+          thread.own = isAdminUser ? [] : await loadOwn(db, postSlug, user.uid);
+          await reloadThread(isAdminUser);
+        } else {
+          renderThread();
+        }
+      } catch (err) {
+        console.error(err);
+        thread.own = [];
+        await reloadThread(false);
+      }
     } else {
       signedOut.hidden = false;
       signedIn.hidden = true;
@@ -142,7 +253,14 @@ async function boot(rootEl) {
       verifyHint.hidden = true;
       const accountPanel = document.getElementById("comments-account-panel");
       if (accountPanel) accountPanel.hidden = true;
-      renderList(listEl, publicComments, null, db, false);
+      thread.uid = null;
+      thread.own = [];
+      if (loadedKey !== "anon") {
+        loadedKey = "anon";
+        await reloadThread(false);
+      } else {
+        renderThread();
+      }
     }
   });
 }
@@ -235,6 +353,13 @@ function wireAuthUi(auth, db) {
     const email = document.getElementById("comments-email").value.trim();
     const password = document.getElementById("comments-password").value;
     const name = document.getElementById("comments-display-name").value.trim();
+    if (name) {
+      const nameError = displayNameError(name);
+      if (nameError) {
+        showStatus(document.getElementById("comments"), nameError, "error");
+        return;
+      }
+    }
     try {
       clearStatus();
       const cred = await createUserWithEmailAndPassword(auth, email, password);
@@ -287,15 +412,23 @@ function wireAuthUi(auth, db) {
     const user = auth.currentUser;
     if (!user) return;
     const name = document.getElementById("comments-account-display-name").value.trim();
-    if (name.length < 1 || name.length > 40) {
-      showStatus(document.getElementById("comments"), "Display name must be 1–40 characters.", "error");
+    const nameError = displayNameError(name);
+    if (nameError) {
+      showStatus(document.getElementById("comments"), nameError, "error");
       return;
     }
     try {
       clearStatus();
       await updateProfile(user, { displayName: name });
-      if (userNameEl) userNameEl.textContent = displayNameFor(user);
-      showStatus(document.getElementById("comments"), "Display name updated.", "info");
+      const ensured = await ensureUserDoc(db, user);
+      if (!ensured.ok) {
+        showStatus(document.getElementById("comments"), ensured.error, "error");
+        return;
+      }
+      if (userNameEl) userNameEl.textContent = ensured.name;
+      const compose = document.getElementById("comments-compose");
+      if (compose) compose.hidden = !user.emailVerified;
+      showStatus(document.getElementById("comments"), "Display name updated. It applies to new comments.", "info");
     } catch (err) {
       showStatus(document.getElementById("comments"), authErrorMessage(err), "error");
     }
@@ -353,15 +486,11 @@ function wireAuthUi(auth, db) {
 
       const uid = user.uid;
       // Best-effort cleanup while still authenticated.
+      // Quota docs stay. Clients cannot delete them, or the rate limit could be reset.
       try {
         await deleteDoc(doc(db, "users", uid));
       } catch (err) {
         console.warn("Could not delete user profile doc:", err);
-      }
-      try {
-        await deleteDoc(doc(db, "commentQuotas", uid));
-      } catch (err) {
-        console.warn("Could not delete quota doc:", err);
       }
 
       await deleteUser(user);
@@ -389,7 +518,7 @@ function wireAuthUi(auth, db) {
   });
 }
 
-function wireCompose(auth, db, postSlug, listEl, bodyInput, charCount) {
+function wireCompose(auth, db, postSlug, bodyInput, charCount, onPosted) {
   bodyInput?.addEventListener("input", () => {
     if (charCount) charCount.textContent = String(bodyInput.value.length);
   });
@@ -423,6 +552,11 @@ function wireCompose(auth, db, postSlug, listEl, bodyInput, charCount) {
 
     try {
       clearStatus();
+      const ensured = await ensureUserDoc(db, user);
+      if (!ensured.ok) {
+        showStatus(document.getElementById("comments"), ensured.error, "error");
+        return;
+      }
       const commentRef = doc(collection(db, "comments"));
       const quotaRef = doc(db, "commentQuotas", user.uid);
       const quotaSnap = await getDoc(quotaRef);
@@ -434,7 +568,7 @@ function wireCompose(auth, db, postSlug, listEl, bodyInput, charCount) {
       batch.set(commentRef, {
         postSlug,
         authorUid: user.uid,
-        authorName: displayNameFor(user),
+        authorName: ensured.name,
         body,
         createdAt: serverTimestamp(),
         status: "pending",
@@ -445,14 +579,14 @@ function wireCompose(auth, db, postSlug, listEl, bodyInput, charCount) {
       if (charCount) charCount.textContent = "0";
 
       // Local-only append — no refetch, no listener.
-      prependLocalComment(listEl, {
+      onPosted?.({
         id: commentRef.id,
-        authorName: displayNameFor(user),
+        authorName: ensured.name,
         body,
         createdAt: new Date(),
         status: "pending",
         authorUid: user.uid,
-      }, user.uid, db);
+      });
 
       showStatus(
         document.getElementById("comments"),
@@ -504,11 +638,22 @@ function nextQuotaFields(existing, nowMs, commentId) {
 }
 
 async function ensureUserDoc(db, user) {
+  const name = canonicalDisplayName(user);
+  const error = displayNameError(name);
   const ref = doc(db, "users", user.uid);
   const snap = await getDoc(ref);
   if (!snap.exists()) {
-    await setDoc(ref, { createdAt: serverTimestamp() });
+    // Start the account-age clock even when the provider name is reserved.
+    await setDoc(ref, error
+      ? { createdAt: serverTimestamp() }
+      : { createdAt: serverTimestamp(), displayName: name });
+    return error ? { ok: false, error } : { ok: true, name };
   }
+  if (error) return { ok: false, error };
+  if (snap.data().displayName !== name) {
+    await updateDoc(ref, { displayName: name });
+  }
+  return { ok: true, name };
 }
 
 async function checkIsAdmin(db, uid) {
@@ -516,27 +661,89 @@ async function checkIsAdmin(db, uid) {
   return snap.exists() && snap.data().admin === true;
 }
 
-async function loadPublicComments(db, postSlug) {
-  const q = query(
-    collection(db, "comments"),
-    where("postSlug", "==", postSlug),
-    where("status", "in", ["approved", "removed"]),
-    orderBy("createdAt", "asc"),
-    limit(50)
-  );
-  const snap = await getDocs(q);
-  return snap.docs.map((d) => normalizeComment(d.id, d.data()));
+// Set when the removed-placeholder index is not deployed yet, so later posts
+// in this visit do not repeat a failing query.
+let skipRemovedQuery = false;
+
+function newCommentStreams(db, postSlug, isAdminUser) {
+  if (isAdminUser) {
+    return [commentStream("admin", (cursor) => pagedQuery(db, [
+      where("postSlug", "==", postSlug),
+    ], cursor))];
+  }
+  const streams = [
+    commentStream("approved", (cursor) => pagedQuery(db, [
+      where("postSlug", "==", postSlug),
+      where("status", "==", "approved"),
+    ], cursor)),
+  ];
+  if (!skipRemovedQuery) {
+    streams.push(commentStream("removed", (cursor) => pagedQuery(db, [
+      where("postSlug", "==", postSlug),
+      where("status", "==", "removed"),
+      where("body", "==", ""),
+    ], cursor)));
+  }
+  return streams;
 }
 
-async function loadAllForAdmin(db, postSlug) {
-  const q = query(
+function pagedQuery(db, filters, cursor) {
+  return query(
     collection(db, "comments"),
-    where("postSlug", "==", postSlug),
+    ...filters,
     orderBy("createdAt", "asc"),
-    limit(50)
+    ...(cursor ? [startAfter(cursor)] : []),
+    limit(PAGE_SIZE),
   );
-  const snap = await getDocs(q);
-  return snap.docs.map((d) => normalizeComment(d.id, d.data()));
+}
+
+function commentStream(name, build) {
+  return { name, build, cursor: null, hasMore: true };
+}
+
+// Next oldest page of the merged streams. Each stream contributes at most PAGE_SIZE,
+// which is enough to know the global next PAGE_SIZE. Leftovers stay in the pool.
+async function takeCommentPage(thread) {
+  if (thread.pool.length < PAGE_SIZE && thread.streams.some((stream) => stream.hasMore)) {
+    const pulled = [];
+    const failures = [];
+    let anySuccess = false;
+    await Promise.all(thread.streams.map(async (stream) => {
+      if (!stream.hasMore) return;
+      try {
+        const snap = await getDocs(stream.build(stream.cursor));
+        anySuccess = true;
+        if (snap.docs.length) stream.cursor = snap.docs[snap.docs.length - 1];
+        stream.hasMore = snap.docs.length === PAGE_SIZE;
+        for (const d of snap.docs) pulled.push(normalizeComment(d.id, d.data()));
+      } catch (err) {
+        stream.hasMore = false;
+        failures.push(err);
+        if (stream.name === "removed" && err?.code === "failed-precondition") {
+          skipRemovedQuery = true;
+          console.warn("Removed-comment placeholders need a Firestore index. Deploy indexes, then reload.");
+        } else {
+          console.error(err);
+        }
+      }
+    }));
+    if (!anySuccess && failures.length) {
+      throw failures[0];
+    }
+    const seen = new Set(thread.pool.map((c) => c.id).concat(thread.shown.map((c) => c.id)));
+    thread.pool = sortOldestFirst(thread.pool.concat(pulled.filter((c) => !seen.has(c.id))));
+  }
+  const comments = thread.pool.splice(0, PAGE_SIZE);
+  const hasMore = thread.pool.length > 0 || thread.streams.some((stream) => stream.hasMore);
+  return { comments, hasMore };
+}
+
+function sortOldestFirst(list) {
+  return list.sort((a, b) => {
+    const at = a.createdAt ? a.createdAt.getTime() : 0;
+    const bt = b.createdAt ? b.createdAt.getTime() : 0;
+    return at - bt;
+  });
 }
 
 async function loadOwn(db, postSlug, uid) {
@@ -545,7 +752,7 @@ async function loadOwn(db, postSlug, uid) {
     where("postSlug", "==", postSlug),
     where("authorUid", "==", uid),
     orderBy("createdAt", "asc"),
-    limit(50)
+    limit(100),
   );
   const snap = await getDocs(q);
   return snap.docs.map((d) => normalizeComment(d.id, d.data()));
@@ -576,27 +783,33 @@ function mergeComments(approved, own) {
   });
 }
 
-function renderList(listEl, comments, currentUid, db, isAdminUser = false) {
+function renderList(listEl, comments, currentUid, db, isAdminUser = false, ui = {}) {
   listEl.replaceChildren();
   if (!comments.length) {
     const empty = document.createElement("p");
     empty.className = "comments-empty";
     empty.textContent = "No comments yet.";
     listEl.appendChild(empty);
-    return;
+  } else {
+    for (const c of comments) {
+      listEl.appendChild(commentElement(c, currentUid, db, isAdminUser, ui));
+    }
   }
-  for (const c of comments) {
-    listEl.appendChild(commentElement(c, currentUid, db, isAdminUser));
+  if (ui.hasMore) {
+    const more = document.createElement("div");
+    more.className = "comments-more";
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "btn btn-secondary";
+    btn.textContent = ui.loadingMore ? "Loading…" : "Load more comments";
+    btn.disabled = !!ui.loadingMore;
+    btn.addEventListener("click", () => ui.onLoadMore?.());
+    more.appendChild(btn);
+    listEl.appendChild(more);
   }
 }
 
-function prependLocalComment(listEl, comment, currentUid, db, isAdminUser = false) {
-  const empty = listEl.querySelector(".comments-empty, .comments-loading");
-  if (empty) empty.remove();
-  listEl.appendChild(commentElement(comment, currentUid, db, isAdminUser));
-}
-
-function commentElement(c, currentUid, db, isAdminUser = false) {
+function commentElement(c, currentUid, db, isAdminUser = false, ui = {}) {
   const article = document.createElement("article");
   article.className = "comment";
   article.dataset.commentId = c.id;
@@ -610,7 +823,7 @@ function commentElement(c, currentUid, db, isAdminUser = false) {
     placeholder.textContent = "This comment has been removed";
     article.appendChild(placeholder);
     if (isAdminUser && db) {
-      article.appendChild(adminActions(c, currentUid, db, isAdminUser));
+      article.appendChild(adminActions(c, db, ui));
     }
     return article;
   }
@@ -658,14 +871,8 @@ function commentElement(c, currentUid, db, isAdminUser = false) {
       if (!window.confirm("Delete this comment?")) return;
       try {
         await deleteDoc(doc(db, "comments", c.id));
-        article.remove();
-        const list = document.getElementById("comments-list");
-        if (list && !list.querySelector(".comment")) {
-          const empty = document.createElement("p");
-          empty.className = "comments-empty";
-          empty.textContent = "No comments yet.";
-          list.appendChild(empty);
-        }
+        if (ui.onDeleted) ui.onDeleted(c.id);
+        else article.remove();
       } catch (err) {
         showStatus(document.getElementById("comments"), err?.message || "Could not delete.", "error");
       }
@@ -681,13 +888,13 @@ function commentElement(c, currentUid, db, isAdminUser = false) {
   article.appendChild(body);
 
   if (isAdminUser && db) {
-    article.appendChild(adminActions(c, currentUid, db, isAdminUser));
+    article.appendChild(adminActions(c, db, ui));
   }
 
   return article;
 }
 
-function adminActions(c, currentUid, db, isAdminUser) {
+function adminActions(c, db, ui) {
   const actions = document.createElement("div");
   actions.className = "comment-admin-actions";
 
@@ -704,18 +911,17 @@ function adminActions(c, currentUid, db, isAdminUser) {
     btn.textContent = label;
     btn.disabled = c.status === status;
     btn.addEventListener("click", async () => {
-      if (status === "removed" && !window.confirm("Remove this comment? Readers will see a placeholder.")) {
+      if (status === "removed" && !window.confirm("Remove this comment? The text is deleted and readers see a placeholder.")) {
         return;
       }
       const buttons = actions.querySelectorAll("button");
       buttons.forEach((b) => { b.disabled = true; });
       try {
         clearStatus();
-        await updateDoc(doc(db, "comments", c.id), { status });
-        const updated = { ...c, status };
-        const article = actions.closest(".comment");
-        const next = commentElement(updated, currentUid, db, isAdminUser);
-        article.replaceWith(next);
+        const payload = status === "removed" ? { status, body: "" } : { status };
+        await updateDoc(doc(db, "comments", c.id), payload);
+        const body = status === "removed" ? "" : c.body;
+        if (ui.onStatus) ui.onStatus(c.id, status, body);
         showStatus(document.getElementById("comments"), `Comment marked ${status}.`, "info");
       } catch (err) {
         showStatus(document.getElementById("comments"), err?.message || "Could not update comment.", "error");
@@ -853,10 +1059,24 @@ function renderCommentBody(text) {
   });
 }
 
-function displayNameFor(user) {
-  if (user.displayName && user.displayName.trim()) return user.displayName.trim();
-  if (user.email) return user.email.split("@")[0];
-  return "Reader";
+function canonicalDisplayName(user) {
+  const raw = (user?.displayName && user.displayName.trim())
+    || (user?.email ? user.email.split("@")[0].trim() : "")
+    || "Reader";
+  return raw.trim().slice(0, NAME_MAX).trim() || "Reader";
+}
+
+function displayNameError(name) {
+  if (!name || name.length < 1 || name.length > NAME_MAX) {
+    return `Display name must be 1–${NAME_MAX} characters.`;
+  }
+  if (!/^\S(.*\S)?$/.test(name)) {
+    return "Display name cannot start or end with a space.";
+  }
+  if (RESERVED_DISPLAY_NAMES.has(name.toLowerCase())) {
+    return "That display name is reserved. Choose another.";
+  }
+  return "";
 }
 
 function formatDate(d) {

@@ -14,10 +14,15 @@ const {
 const {
   doc,
   getDoc,
+  getDocs,
   setDoc,
   updateDoc,
   deleteDoc,
   collection,
+  query,
+  where,
+  orderBy,
+  limit,
   writeBatch,
   Timestamp,
   serverTimestamp,
@@ -61,11 +66,12 @@ function authContext(uid, { emailVerified = true, email = "user@example.com" } =
   });
 }
 
-async function seedUser(uid, { ageMinutes = 15, admin = false } = {}) {
+async function seedUser(uid, { ageMinutes = 15, admin = false, displayName = "Tester" } = {}) {
   await testEnv.withSecurityRulesDisabled(async (context) => {
     const db = context.firestore();
     const createdAt = Timestamp.fromMillis(Date.now() - ageMinutes * 60 * 1000);
     const data = { createdAt };
+    if (displayName != null) data.displayName = displayName;
     if (admin) data.admin = true;
     await setDoc(doc(db, "users", uid), data);
   });
@@ -262,6 +268,59 @@ describe("per-user quotas", () => {
     );
   });
 
+  it("denies the owner deleting their quota doc", async () => {
+    const uid = "user-quota-del";
+    await seedUser(uid);
+    const now = Timestamp.now();
+    await seedQuota(uid, {
+      hourWindowStart: now,
+      hourCount: 1,
+      dayWindowStart: now,
+      dayCount: 1,
+      lastCommentId: "c",
+    });
+    const db = authContext(uid).firestore();
+    await assertFails(deleteDoc(doc(db, "commentQuotas", uid)));
+  });
+
+  it("denies reusing lastCommentId without a new quota write", async () => {
+    const uid = "user-reuse";
+    await seedUser(uid);
+    const now = Timestamp.now();
+    await seedQuota(uid, {
+      hourWindowStart: now,
+      hourCount: 1,
+      dayWindowStart: now,
+      dayCount: 1,
+      lastCommentId: "same-id",
+    });
+    const db = authContext(uid).firestore();
+    await assertFails(setDoc(doc(db, "comments", "same-id"), commentPayload(uid)));
+  });
+
+  it("allows a second comment when the quota id advances", async () => {
+    const uid = "user-second";
+    await seedUser(uid);
+    const now = Timestamp.now();
+    await seedQuota(uid, {
+      hourWindowStart: now,
+      hourCount: 1,
+      dayWindowStart: now,
+      dayCount: 1,
+      lastCommentId: "prev",
+    });
+    const db = authContext(uid).firestore();
+    await assertSucceeds(
+      tryCreateComment(db, uid, {}, {
+        hourWindowStart: now,
+        hourCount: 2,
+        dayWindowStart: now,
+        dayCount: 2,
+        lastCommentId: "x",
+      })
+    );
+  });
+
   it("allows hour reset after window elapses", async () => {
     const uid = "user-hour-reset";
     await seedUser(uid);
@@ -362,7 +421,7 @@ describe("user profile", () => {
     await assertSucceeds(setDoc(doc(db, "users", uid), { createdAt: serverTimestamp() }));
   });
 
-  it("denies updating user doc", async () => {
+  it("denies replacing createdAt on the user doc", async () => {
     const uid = "upd-user";
     await seedUser(uid);
     const db = authContext(uid).firestore();
@@ -381,6 +440,31 @@ describe("user profile", () => {
     const db = authContext("other-user").firestore();
     await assertFails(deleteDoc(doc(db, "users", "owner-user")));
   });
+
+  it("denies a reserved display name", async () => {
+    const uid = "user-reserved";
+    const db = authContext(uid).firestore();
+    await assertFails(setDoc(doc(db, "users", uid), {
+      createdAt: serverTimestamp(),
+      displayName: "Admin",
+    }));
+  });
+
+  it("allows the owner to change displayName and denies setting admin", async () => {
+    const uid = "user-rename";
+    await seedUser(uid, { displayName: "Tester" });
+    const db = authContext(uid).firestore();
+    await assertSucceeds(updateDoc(doc(db, "users", uid), { displayName: "Reader Pat" }));
+    await assertFails(updateDoc(doc(db, "users", uid), { admin: true }));
+    await assertFails(updateDoc(doc(db, "users", uid), { displayName: "Moderator" }));
+  });
+
+  it("denies a comment whose authorName does not match the profile", async () => {
+    const uid = "user-name";
+    await seedUser(uid, { displayName: "Tester" });
+    const db = authContext(uid).firestore();
+    await assertFails(tryCreateComment(db, uid, { authorName: "Someone Else" }));
+  });
 });
 
 describe("admin moderation", () => {
@@ -398,10 +482,51 @@ describe("admin moderation", () => {
     await assertFails(getDoc(doc(db, "comments", "pend1")));
   });
 
-  it("allows public read of removed comments", async () => {
-    await seedComment("rem1", { status: "removed" });
+  it("denies public read of a removed comment that still has text", async () => {
+    await seedComment("rem1", { status: "removed", body: "hidden text" });
     const db = testEnv.unauthenticatedContext().firestore();
-    await assertSucceeds(getDoc(doc(db, "comments", "rem1")));
+    await assertFails(getDoc(doc(db, "comments", "rem1")));
+  });
+
+  it("allows public read of a removed comment after the body is cleared", async () => {
+    await seedComment("rem-empty", { status: "removed", body: "" });
+    const db = testEnv.unauthenticatedContext().firestore();
+    await assertSucceeds(getDoc(doc(db, "comments", "rem-empty")));
+  });
+
+  it("allows the author to read a removed comment that still has text", async () => {
+    await seedComment("rem-own", { status: "removed", body: "mine", authorUid: "author" });
+    const db = authContext("author").firestore();
+    await assertSucceeds(getDoc(doc(db, "comments", "rem-own")));
+  });
+
+  it("allows the public placeholder query and denies an unfiltered removed query", async () => {
+    await seedComment("rem-empty-q", { status: "removed", body: "", postSlug: "/News/x/" });
+    await seedComment("rem-secret-q", { status: "removed", body: "secret", postSlug: "/News/x/" });
+    await seedComment("ok-q", { status: "approved", body: "public", postSlug: "/News/x/" });
+    const db = testEnv.unauthenticatedContext().firestore();
+    await assertSucceeds(getDocs(query(
+      collection(db, "comments"),
+      where("postSlug", "==", "/News/x/"),
+      where("status", "==", "approved"),
+      orderBy("createdAt", "asc"),
+      limit(21)
+    )));
+    await assertSucceeds(getDocs(query(
+      collection(db, "comments"),
+      where("postSlug", "==", "/News/x/"),
+      where("status", "==", "removed"),
+      where("body", "==", ""),
+      orderBy("createdAt", "asc"),
+      limit(21)
+    )));
+    await assertFails(getDocs(query(
+      collection(db, "comments"),
+      where("postSlug", "==", "/News/x/"),
+      where("status", "==", "removed"),
+      orderBy("createdAt", "asc"),
+      limit(21)
+    )));
   });
 
   it("denies non-admin status update", async () => {
@@ -418,11 +543,12 @@ describe("admin moderation", () => {
     await assertSucceeds(updateDoc(doc(db, "comments", "held3"), { status: "approved" }));
   });
 
-  it("allows admin to set removed", async () => {
+  it("allows admin to set removed only by clearing the body", async () => {
     await seedUser("admin-user", { admin: true });
-    await seedComment("ok1", { status: "approved" });
+    await seedComment("ok1", { status: "approved", body: "goodbye" });
     const db = authContext("admin-user").firestore();
-    await assertSucceeds(updateDoc(doc(db, "comments", "ok1"), { status: "removed" }));
+    await assertFails(updateDoc(doc(db, "comments", "ok1"), { status: "removed" }));
+    await assertSucceeds(updateDoc(doc(db, "comments", "ok1"), { status: "removed", body: "" }));
   });
 
   it("denies admin changing body", async () => {

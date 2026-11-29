@@ -2,7 +2,7 @@
 layout: post
 title: "RISC OS User Group Meetings in December 2026"
 date: 2026-11-22 16:55:00 +0000
-summary: "WROCC meets on 2 December with Andrew Youll, and WAUG on 12 December via Zoom. ROUGOL lists no December meeting; its next date is 18 January (TBC)."
+summary: "WROCC meets on 2 December with Andrew Youll, and WAUG and the developers' Fireside chat both meet on 12 December via Zoom. ROUGOL lists no December meeting; its next date is 18 January (TBC)."
 tags: [community, events, user-groups]
 source_url: "https://www.wrocc.org.uk/meetings"
 source_name: "Wakefield RISC OS Computer Club"
@@ -22,6 +22,10 @@ Looking ahead, WROCC lists a talk on Wednesday 13th January 2027 — noted as th
 
 The Wessex ARM User Group's next meeting is on Zoom on Saturday 12th December 2026, from 10:30am to 12:30pm, according to [WAUG's website](https://waug.tmfraser.co.uk/). The site says monthly meetings are currently held on Zoom, usually on the second Saturday of the month, and that a Google Groups mailing list is used for meeting information and changes of date.
 
+## Developers' Fireside chat – Saturday 12th December
+
+The developers' Fireside chat is on Zoom later the same day, Saturday 12th December 2026, starting at 7:45pm, according to [RISCOSitory's December meetings preview](https://www.riscository.com/2026/meetings-and-events-december-2026/). These informal sessions are for anyone with an interest in RISC OS development, with no guest speakers and no set agenda; the conversation is guided by whatever participants bring up. Zoom details are not posted publicly; RISCOSitory's [November Fireside chat preview](https://www.riscository.com/2026/developers-fireside-chat-14th-november/) explains how to request them.
+
 ## ROUGOL – no December meeting listed
 
 The RISC OS User Group of London's [home page](https://www.rougol.jellybaby.net/) shows a future meetings list of 16th November (RISC OS 10 deep dive) and 18th January (TBC). There is no December meeting on that list. ROUGOL usually meets on the third Monday of each month.
@@ -30,6 +34,8 @@ The RISC OS User Group of London's [home page](https://www.rougol.jellybaby.net/
 
 The [Bristol RISC OS Users meetings page](http://bristol.riscosusers.org.uk/meetings.html) currently lists 2026 dates on the second Thursday of odd months, ending with 12th November, and does not show a December gathering.
 
-RISCOSitory has not published a December meetings round-up. Its [November preview](https://www.riscository.com/2026/meetings-and-events-november-2026/) already noted WROCC on 2nd December, WAUG on the morning of the 12th, and no ROUGOL meeting scheduled for the month.
+RISCOSitory's [December meetings preview](https://www.riscository.com/2026/meetings-and-events-december-2026/) lists WROCC on 2nd December, WAUG on the morning of the 12th, the developers' Fireside chat that evening, and no ROUGOL meeting scheduled for the month.
 
-Further details are on the [WROCC meetings page](https://www.wrocc.org.uk/meetings), [WAUG's website](https://waug.tmfraser.co.uk/), and [ROUGOL's site](https://www.rougol.jellybaby.net/).
+Further details are on the [WROCC meetings page](https://www.wrocc.org.uk/meetings), [WAUG's website](https://waug.tmfraser.co.uk/), [ROUGOL's site](https://www.rougol.jellybaby.net/), and RISCOSitory's [December round-up](https://www.riscository.com/2026/meetings-and-events-december-2026/).
+
+*Amendment, 29 November 2026:* The developers' Fireside chat on Saturday 12th December at 7:45pm has been added, as listed in RISCOSitory's [December meetings preview](https://www.riscository.com/2026/meetings-and-events-december-2026/).

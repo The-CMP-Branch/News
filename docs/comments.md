@@ -105,7 +105,8 @@ Those web values are public by design. Never commit the service-account private 
 - **Private** `commentModeration/{id}` (reason text) — no client read/write.
 - **App Check** (reCAPTCHA Enterprise / Fraud Defense) before going live.
 - **Grok daily cap** (default 100) in `moderationMeta/grokCalls-YYYY-MM-DD`.
-- Comment bodies rendered with `textContent` only.
+- Comment bodies may use limited Markdown (emphasis, lists, links, code). The client parses with marked and sanitizes with DOMPurify before `innerHTML`; raw HTML, images, and headings are stripped. Moderation still sees the raw string.
+- Users can delete their Auth account from the account panel (type `delete` to confirm). Profile and quota docs are removed; published comments remain with their stored display name.
 
 ## Moderation
 

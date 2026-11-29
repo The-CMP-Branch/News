@@ -15,6 +15,7 @@ const {
   doc,
   getDoc,
   setDoc,
+  deleteDoc,
   collection,
   writeBatch,
   Timestamp,
@@ -348,6 +349,19 @@ describe("user profile", () => {
     await seedUser(uid);
     const db = authContext(uid).firestore();
     await assertFails(setDoc(doc(db, "users", uid), { createdAt: serverTimestamp() }, { merge: true }));
+  });
+
+  it("allows deleting own user doc", async () => {
+    const uid = "del-user";
+    await seedUser(uid);
+    const db = authContext(uid).firestore();
+    await assertSucceeds(deleteDoc(doc(db, "users", uid)));
+  });
+
+  it("denies deleting another user doc", async () => {
+    await seedUser("owner-user");
+    const db = authContext("other-user").firestore();
+    await assertFails(deleteDoc(doc(db, "users", "owner-user")));
   });
 });
 

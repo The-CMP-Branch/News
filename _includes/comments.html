@@ -54,11 +54,24 @@
     </div>
 
     <div id="comments-auth-signed-in" class="comments-auth-panel" hidden>
-      <p class="comments-user-line">
-        Signed in as <strong id="comments-user-name"></strong>
-        <button type="button" class="comments-link-btn" id="comments-account-toggle">Account</button>
-        <button type="button" class="comments-link-btn" id="comments-signout-btn">Sign out</button>
-      </p>
+      <div class="comments-user-line">
+        <p class="comments-user-label">Signed in as <strong id="comments-user-name"></strong></p>
+        <div class="comments-user-actions">
+          <button type="button" class="comments-icon-btn" id="comments-account-toggle" title="Account" aria-label="Account">
+            <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="12" cy="8" r="4"/>
+              <path d="M4 20c0-4 3.6-7 8-7s8 3 8 7"/>
+            </svg>
+          </button>
+          <button type="button" class="comments-icon-btn" id="comments-signout-btn" title="Sign out" aria-label="Sign out">
+            <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/>
+              <polyline points="16 17 21 12 16 7"/>
+              <line x1="21" y1="12" x2="9" y2="12"/>
+            </svg>
+          </button>
+        </div>
+      </div>
       <p id="comments-verify-hint" class="comments-hint" hidden>
         Please verify your email, then refresh this page.
         <button type="button" class="comments-link-btn" id="comments-resend-verify">Resend verification</button>
@@ -82,11 +95,45 @@
         <p id="comments-account-google-hint" class="comments-hint" hidden>
           You signed in with Google. Change your Google account password there if needed.
         </p>
+        <div class="comments-account-danger">
+          <h4 class="comments-account-danger-heading">Delete account</h4>
+          <div id="comments-delete-confirm" class="comments-delete-confirm">
+            <p class="comments-hint">This permanently deletes your sign-in account and quota data. Existing comments stay on the site with the display name they were posted under.</p>
+            <label class="comments-label" for="comments-delete-confirm-input">Type <strong>delete</strong> to confirm</label>
+            <input type="text" id="comments-delete-confirm-input" name="confirmDelete" autocomplete="off" spellcheck="false" placeholder="delete">
+            <div id="comments-delete-password-wrap" hidden>
+              <label class="comments-label" for="comments-delete-password">Current password</label>
+              <input type="password" id="comments-delete-password" name="deletePassword" autocomplete="current-password" minlength="6">
+            </div>
+            <button type="button" class="btn comments-btn-danger" id="comments-delete-confirm-submit">Delete my account</button>
+          </div>
+        </div>
       </div>
 
       <form id="comments-compose" class="comments-compose" hidden>
         <label class="comments-label" for="comments-body">Your comment</label>
+        <div class="comments-md-toolbar" role="toolbar" aria-label="Markdown formatting">
+          <button type="button" class="comments-icon-btn" data-md="bold" title="Bold" aria-label="Bold">
+            <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 4h8a4 4 0 0 1 0 8H6z"/><path d="M6 12h9a4 4 0 0 1 0 8H6z"/></svg>
+          </button>
+          <button type="button" class="comments-icon-btn" data-md="italic" title="Italic" aria-label="Italic">
+            <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="19" y1="4" x2="10" y2="4"/><line x1="14" y1="20" x2="5" y2="20"/><line x1="15" y1="4" x2="9" y2="20"/></svg>
+          </button>
+          <button type="button" class="comments-icon-btn" data-md="code" title="Inline code" aria-label="Inline code">
+            <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>
+          </button>
+          <button type="button" class="comments-icon-btn" data-md="link" title="Link" aria-label="Link">
+            <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
+          </button>
+          <button type="button" class="comments-icon-btn" data-md="ul" title="Bulleted list" aria-label="Bulleted list">
+            <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><circle cx="4" cy="6" r="1" fill="currentColor" stroke="none"/><circle cx="4" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="4" cy="18" r="1" fill="currentColor" stroke="none"/></svg>
+          </button>
+          <button type="button" class="comments-icon-btn" data-md="quote" title="Quote" aria-label="Quote">
+            <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 21c3 0 7-1 7-8V5c0-1.25-.756-2.017-2-2H4c-1.25 0-2 .75-2 1.972V11c0 1.25.75 2 2 2 1 0 1 0 1 1v1c0 1-1 2-2 2s-1 .008-1 1.031V21z"/><path d="M15 21c3 0 7-1 7-8V5c0-1.25-.757-2.017-2-2h-4c-1.25 0-2 .75-2 1.972V11c0 1.25.75 2 2 2h.75c0 2.25.25 4-2.75 4v3z"/></svg>
+          </button>
+        </div>
         <textarea id="comments-body" name="body" rows="4" maxlength="2000" required placeholder="Keep it civil and on-topic."></textarea>
+        <p class="comments-hint">Markdown: select text and use the toolbar, or type it yourself.</p>
         <div class="comments-compose-footer">
           <span class="comments-char-count"><span id="comments-char-count">0</span> / 2000</span>
           <button type="submit" class="btn" id="comments-submit">Post comment</button>

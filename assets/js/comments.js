@@ -15,7 +15,9 @@ import {
   sendPasswordResetEmail,
   updateProfile,
   updatePassword,
+  deleteUser,
   reauthenticateWithCredential,
+  reauthenticateWithPopup,
   signOut,
 } from "https://www.gstatic.com/firebasejs/11.6.0/firebase-auth.js";
 import {
@@ -37,6 +39,8 @@ import {
   initializeAppCheck,
   ReCaptchaEnterpriseProvider,
 } from "https://www.gstatic.com/firebasejs/11.6.0/firebase-app-check.js";
+import { marked } from "https://cdn.jsdelivr.net/npm/marked@15.0.12/+esm";
+import DOMPurify from "https://cdn.jsdelivr.net/npm/dompurify@3.2.6/+esm";
 
 const HOUR_MS = 60 * 60 * 1000;
 const DAY_MS = 24 * HOUR_MS;
@@ -105,7 +109,7 @@ async function boot(rootEl) {
   }
 
   authWrap.hidden = false;
-  wireAuthUi(auth);
+  wireAuthUi(auth, db);
   wireCompose(auth, db, postSlug, listEl, bodyInput, charCount);
 
   // One-shot approved comments for everyone.
@@ -165,15 +169,21 @@ function syncAccountPanel(user) {
   const nameInput = document.getElementById("comments-account-display-name");
   const passwordForm = document.getElementById("comments-account-password-form");
   const googleHint = document.getElementById("comments-account-google-hint");
+  const deletePasswordWrap = document.getElementById("comments-delete-password-wrap");
+  const deleteInput = document.getElementById("comments-delete-confirm-input");
+  const deletePassword = document.getElementById("comments-delete-password");
   if (nameInput) {
     nameInput.value = user.displayName || "";
   }
   const emailPassword = hasPasswordProvider(user);
   if (passwordForm) passwordForm.hidden = !emailPassword;
   if (googleHint) googleHint.hidden = emailPassword;
+  if (deletePasswordWrap) deletePasswordWrap.hidden = !emailPassword;
+  if (deleteInput) deleteInput.value = "";
+  if (deletePassword) deletePassword.value = "";
 }
 
-function wireAuthUi(auth) {
+function wireAuthUi(auth, db) {
   const googleBtn = document.getElementById("comments-google-btn");
   const emailToggle = document.getElementById("comments-email-toggle");
   const emailForm = document.getElementById("comments-email-form");
@@ -186,6 +196,9 @@ function wireAuthUi(auth) {
   const nameForm = document.getElementById("comments-account-name-form");
   const passwordForm = document.getElementById("comments-account-password-form");
   const userNameEl = document.getElementById("comments-user-name");
+  const deleteConfirmSubmit = document.getElementById("comments-delete-confirm-submit");
+  const deleteConfirmInput = document.getElementById("comments-delete-confirm-input");
+  const deletePasswordInput = document.getElementById("comments-delete-password");
 
   googleBtn?.addEventListener("click", async () => {
     try {
@@ -305,6 +318,56 @@ function wireAuthUi(auth) {
     }
   });
 
+  deleteConfirmSubmit?.addEventListener("click", async () => {
+    const user = auth.currentUser;
+    if (!user) return;
+    const typed = (deleteConfirmInput?.value || "").trim();
+    if (typed !== "delete") {
+      showStatus(
+        document.getElementById("comments"),
+        'Type “delete” exactly to confirm account deletion.',
+        "error"
+      );
+      return;
+    }
+
+    if (deleteConfirmSubmit) deleteConfirmSubmit.disabled = true;
+    try {
+      clearStatus();
+      if (hasPasswordProvider(user)) {
+        const password = deletePasswordInput?.value || "";
+        if (!password || !user.email) {
+          showStatus(document.getElementById("comments"), "Enter your current password to delete this account.", "error");
+          return;
+        }
+        const cred = EmailAuthProvider.credential(user.email, password);
+        await reauthenticateWithCredential(user, cred);
+      } else {
+        await reauthenticateWithPopup(user, new GoogleAuthProvider());
+      }
+
+      const uid = user.uid;
+      // Best-effort cleanup while still authenticated.
+      try {
+        await deleteDoc(doc(db, "users", uid));
+      } catch (err) {
+        console.warn("Could not delete user profile doc:", err);
+      }
+      try {
+        await deleteDoc(doc(db, "commentQuotas", uid));
+      } catch (err) {
+        console.warn("Could not delete quota doc:", err);
+      }
+
+      await deleteUser(user);
+      showStatus(document.getElementById("comments"), "Account deleted.", "info");
+    } catch (err) {
+      showStatus(document.getElementById("comments"), authErrorMessage(err), "error");
+    } finally {
+      if (deleteConfirmSubmit) deleteConfirmSubmit.disabled = false;
+    }
+  });
+
   signOutBtn?.addEventListener("click", async () => {
     await signOut(auth);
   });
@@ -324,6 +387,15 @@ function wireAuthUi(auth) {
 function wireCompose(auth, db, postSlug, listEl, bodyInput, charCount) {
   bodyInput?.addEventListener("input", () => {
     if (charCount) charCount.textContent = String(bodyInput.value.length);
+  });
+
+  document.querySelector(".comments-md-toolbar")?.addEventListener("click", (e) => {
+    const btn = e.target.closest("[data-md]");
+    if (!btn || !bodyInput) return;
+    e.preventDefault();
+    applyMarkdownAction(bodyInput, btn.dataset.md);
+    if (charCount) charCount.textContent = String(bodyInput.value.length);
+    bodyInput.focus();
   });
 
   document.getElementById("comments-compose")?.addEventListener("submit", async (e) => {
@@ -565,14 +637,137 @@ function commentElement(c, currentUid, db) {
     meta.appendChild(del);
   }
 
-  const body = document.createElement("p");
+  const body = document.createElement("div");
   body.className = "comment-body";
-  // textContent only — never innerHTML
-  body.textContent = c.body;
+  // Sanitized Markdown only — never assign raw marked output.
+  body.innerHTML = renderCommentBody(c.body);
 
   article.appendChild(meta);
   article.appendChild(body);
   return article;
+}
+
+const commentMarked = (() => {
+  const renderer = new marked.Renderer();
+  // Strip disallowed constructs; keep readable fallbacks where useful.
+  renderer.html = () => "";
+  renderer.image = () => "";
+  renderer.heading = () => "";
+  renderer.table = () => "";
+  renderer.hr = () => "";
+
+  marked.setOptions({
+    gfm: true,
+    breaks: true,
+    renderer,
+  });
+
+  // Force safe link attributes after sanitize.
+  DOMPurify.addHook("afterSanitizeAttributes", (node) => {
+    if (node.tagName !== "A") return;
+    const href = node.getAttribute("href") || "";
+    if (!/^https?:\/\//i.test(href)) {
+      node.removeAttribute("href");
+    }
+    node.setAttribute("target", "_blank");
+    node.setAttribute("rel", "noopener noreferrer");
+  });
+
+  return marked;
+})();
+
+/**
+ * Insert or wrap Markdown around the current textarea selection.
+ */
+function applyMarkdownAction(textarea, action) {
+  const start = textarea.selectionStart ?? 0;
+  const end = textarea.selectionEnd ?? 0;
+  const value = textarea.value;
+  const selected = value.slice(start, end);
+  let insert = "";
+  let cursorStart = start;
+  let cursorEnd = end;
+
+  switch (action) {
+    case "bold": {
+      const inner = selected || "bold text";
+      insert = `**${inner}**`;
+      cursorStart = start + 2;
+      cursorEnd = cursorStart + inner.length;
+      break;
+    }
+    case "italic": {
+      const inner = selected || "italic text";
+      insert = `*${inner}*`;
+      cursorStart = start + 1;
+      cursorEnd = cursorStart + inner.length;
+      break;
+    }
+    case "code": {
+      const inner = selected || "code";
+      insert = `\`${inner}\``;
+      cursorStart = start + 1;
+      cursorEnd = cursorStart + inner.length;
+      break;
+    }
+    case "link": {
+      const label = selected || "link text";
+      insert = `[${label}](https://)`;
+      cursorStart = start + label.length + 3;
+      cursorEnd = cursorStart + 8; // select https://
+      break;
+    }
+    case "ul": {
+      const lines = (selected || "list item").split("\n");
+      insert = lines.map((line) => `- ${line.replace(/^[-*]\s+/, "")}`).join("\n");
+      if (start > 0 && value[start - 1] !== "\n") {
+        insert = `\n${insert}`;
+        cursorStart = start + 1 + 2;
+      } else {
+        cursorStart = start + 2;
+      }
+      cursorEnd = start + insert.length;
+      break;
+    }
+    case "quote": {
+      const lines = (selected || "quote").split("\n");
+      insert = lines.map((line) => `> ${line.replace(/^>\s+/, "")}`).join("\n");
+      if (start > 0 && value[start - 1] !== "\n") {
+        insert = `\n${insert}`;
+        cursorStart = start + 1 + 2;
+      } else {
+        cursorStart = start + 2;
+      }
+      cursorEnd = start + insert.length;
+      break;
+    }
+    default:
+      return;
+  }
+
+  const next = value.slice(0, start) + insert + value.slice(end);
+  if (next.length > BODY_MAX) return;
+  textarea.value = next;
+  textarea.setSelectionRange(cursorStart, cursorEnd);
+  textarea.dispatchEvent(new Event("input", { bubbles: true }));
+}
+
+/**
+ * Limited Markdown → sanitized HTML. Safe for innerHTML.
+ */
+function renderCommentBody(text) {
+  const raw = String(text || "");
+  if (!raw.trim()) return "";
+  const html = commentMarked.parse(raw, { async: false });
+  return DOMPurify.sanitize(html, {
+    ALLOWED_TAGS: [
+      "p", "br", "strong", "b", "em", "i",
+      "ul", "ol", "li",
+      "a", "code", "pre", "blockquote",
+    ],
+    ALLOWED_ATTR: ["href", "title", "rel", "target"],
+    ALLOW_DATA_ATTR: false,
+  });
 }
 
 function displayNameFor(user) {
@@ -611,7 +806,7 @@ function authErrorMessage(err) {
   if (code === "auth/wrong-password" || code === "auth/invalid-credential") return "Incorrect email or password.";
   if (code === "auth/weak-password") return "Password must be at least 6 characters.";
   if (code === "auth/too-many-requests") return "Too many attempts. Try again later.";
-  if (code === "auth/requires-recent-login") return "For security, sign out and sign in again, then retry.";
+  if (code === "auth/requires-recent-login") return "For security, confirm your password (or Google sign-in) and try again.";
   if (code === "auth/user-not-found") return "No account found for that email.";
   if (code === "auth/missing-email") return "Enter your email address first.";
   return err?.message || "Sign-in failed.";

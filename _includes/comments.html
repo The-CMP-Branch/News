@@ -41,7 +41,7 @@
         <label class="comments-label" for="comments-email">Email</label>
         <input type="email" id="comments-email" name="email" autocomplete="email" required>
         <label class="comments-label" for="comments-password">Password</label>
-        <input type="password" id="comments-password" name="password" autocomplete="current-password" required minlength="6">
+        <input type="password" id="comments-password" name="password" autocomplete="current-password" required minlength="8">
         <label class="comments-label" for="comments-display-name">Display name <span class="comments-optional">(new accounts)</span></label>
         <input type="text" id="comments-display-name" name="displayName" autocomplete="nickname" maxlength="40">
         <div class="comments-auth-actions">
@@ -87,9 +87,9 @@
         </form>
         <form id="comments-account-password-form" class="comments-account-form" hidden>
           <label class="comments-label" for="comments-account-current-password">Current password</label>
-          <input type="password" id="comments-account-current-password" name="currentPassword" autocomplete="current-password" required minlength="6">
+          <input type="password" id="comments-account-current-password" name="currentPassword" autocomplete="current-password" required minlength="8">
           <label class="comments-label" for="comments-account-new-password">New password</label>
-          <input type="password" id="comments-account-new-password" name="newPassword" autocomplete="new-password" required minlength="6">
+          <input type="password" id="comments-account-new-password" name="newPassword" autocomplete="new-password" required minlength="8">
           <button type="submit" class="btn btn-secondary">Change password</button>
         </form>
         <p id="comments-account-google-hint" class="comments-hint" hidden>
@@ -103,7 +103,7 @@
             <input type="text" id="comments-delete-confirm-input" name="confirmDelete" autocomplete="off" spellcheck="false" placeholder="delete">
             <div id="comments-delete-password-wrap" hidden>
               <label class="comments-label" for="comments-delete-password">Current password</label>
-              <input type="password" id="comments-delete-password" name="deletePassword" autocomplete="current-password" minlength="6">
+              <input type="password" id="comments-delete-password" name="deletePassword" autocomplete="current-password" minlength="8">
             </div>
             <button type="button" class="btn comments-btn-danger" id="comments-delete-confirm-submit">Delete my account</button>
           </div>

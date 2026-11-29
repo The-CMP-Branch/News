@@ -27,18 +27,29 @@ service cloud.firestore {
       return get(/databases/$(database)/documents/users/$(request.auth.uid));
     }
 
+    function softRemoveUpdate() {
+      let changed = request.resource.data.diff(resource.data).affectedKeys();
+      let after = request.resource.data;
+      return changed.hasOnly(['status', 'body'])
+        && after.status == 'removed'
+        && after.body == '';
+    }
+
     function adminStatusOnlyUpdate() {
       let changed = request.resource.data.diff(resource.data).affectedKeys();
       let after = request.resource.data;
       return isAdmin() && (
-        // Approve, reject, or hold. Body stays as it was.
+        // Approve requires non-empty body (cannot republish a cleared removed comment).
         (changed.hasOnly(['status'])
-          && after.status in ['approved', 'rejected', 'held'])
+          && after.status == 'approved'
+          && resource.data.body is string
+          && resource.data.body.size() > 0)
+        ||
+        (changed.hasOnly(['status'])
+          && after.status in ['rejected', 'held'])
         ||
         // Remove: readers may see a placeholder, so the text has to go in the same write.
-        (changed.hasOnly(['status', 'body'])
-          && after.status == 'removed'
-          && after.body == '')
+        softRemoveUpdate()
         ||
         (changed.hasOnly(['status'])
           && after.status == 'removed'
@@ -47,9 +58,10 @@ service cloud.firestore {
     }
 
     // Staff titles and the site name are not allowed as a commenter's display name.
+    // Letters/digits ASCII only so lookalike Unicode cannot impersonate staff.
     function validDisplayName(name) {
       return isString(name, 1, 40)
-        && name.matches('^\\S(.*\\S)?$')
+        && name.matches('^[A-Za-z0-9]+([ ._-]*[A-Za-z0-9]+)*$')
         && !name.matches('(?i)^(admin|administrator|moderator|mod|editor|the cmp branch|cmp branch|cmp|news admin|site admin)$');
     }
 
@@ -202,10 +214,14 @@ service cloud.firestore {
         && validCommentCreate()
         && quotaTiedToComment(commentId);
 
-      allow update: if adminStatusOnlyUpdate();
+      // Admins moderate any status; authors may only soft-remove their own (placeholder).
+      allow update: if adminStatusOnlyUpdate()
+        || (isSignedIn()
+          && resource.data.authorUid == request.auth.uid
+          && softRemoveUpdate());
 
-      allow delete: if (isSignedIn() && resource.data.authorUid == request.auth.uid)
-        || isAdmin();
+      // Hard delete is admin-only cleanup. Authors soft-remove instead.
+      allow delete: if isAdmin();
     }
 
     // Private moderation notes — Admin SDK / console only.

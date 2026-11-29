@@ -101,15 +101,16 @@ Those web values are public by design. Never commit the service-account private 
 - **Verified email** required to create comments.
 - **Account age** ≥ 10 minutes (`users/{uid}.createdAt`).
 - **Per-uid quotas** (security rules): 5 comments / hour, 20 / day. Enforced via a batched quota doc + `getAfter`. The quota doc must take a new comment id in that same write, so an id cannot be reused. Clients cannot delete the quota doc. Not IP-based.
-- **Display name** lives on `users/{uid}.displayName` (1–40 characters, no leading or trailing space). A comment’s `authorName` must match it. Reserved names (`admin`, `moderator`, `editor`, `mod`, `the cmp branch`, and a few close variants) are rejected. The website copies the Firebase Auth display name onto the profile; existing comments keep the name they were posted with.
-- **Pending-only creates**; clients cannot set `approved` or edit comments.
+- **Display name** lives on `users/{uid}.displayName` (1–40 characters). Names are NFKC-normalized and limited to ASCII letters/digits plus spaces and `. _ -`, so Unicode lookalikes cannot impersonate staff. Reserved names (`admin`, `moderator`, `editor`, `mod`, `the cmp branch`, and close variants) are rejected. A comment’s `authorName` must match the profile name. Existing comments keep the name they were posted with.
+- **Pending-only creates**; clients cannot set `approved` or edit comment text.
 - **Private** `commentModeration/{id}` (reason text) — no client read/write.
 - **App Check** (reCAPTCHA Enterprise / Fraud Defense) before going live.
-- **Grok daily cap** (default 100) in `moderationMeta/grokCalls-YYYY-MM-DD`.
-- Comment bodies may use limited Markdown (emphasis, lists, links, code). The client parses with marked and sanitizes with DOMPurify before `innerHTML`; raw HTML, images, and headings are stripped. Moderation still sees the raw string.
+- **Grok daily cap** (default 100) in `moderationMeta/grokCalls-YYYY-MM-DD`, incremented inside a transaction per applied verdict.
+- Comment bodies may use limited Markdown (emphasis, lists, links, code). The client uses vendored `marked` + `DOMPurify` under `assets/js/vendor/` (not a live CDN) and sanitizes before `innerHTML`. Moderation still sees the raw string.
+- Auth error messages do not reveal whether an email is already registered. New passwords must be at least 8 characters in the UI.
 - The public thread is paged (20 comments, oldest first, then newer pages). Admins page every status the same way. A signed-in reader also sees up to 100 of their own comments on that post, including ones that are not public yet.
-- Users can delete their Auth account from the account panel (type `delete` to confirm). The profile doc is removed. The quota doc is kept so the rate limit cannot be reset; it stores counters and a comment id, not personal data. Published comments remain with their stored display name.
-- **Admins** (manual `users/{uid}.admin = true`) can approve, reject, or remove **any** comment on a post. Remove sets `status: removed` and `body` to an empty string in one write. Readers then see “This comment has been removed”. A removed comment that still has text is not public. Clients cannot set the admin flag.
+- Users can delete their Auth account from the account panel (type `delete` to confirm). The profile doc is removed. The quota doc is kept so the rate limit cannot be reset.
+- Authors and **admins** soft-remove comments (`status: removed`, `body: ""`) so readers see “This comment has been removed”. Admins can approve/reject any comment; approving requires a non-empty body. Hard-delete is admin-only. Clients cannot set the admin flag.
 
 ## Admin accounts
 

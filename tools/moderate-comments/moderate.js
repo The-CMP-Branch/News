@@ -134,7 +134,6 @@ async function applyVerdicts(db) {
   }
 
   if (!Array.isArray(verdicts)) {
-    // Allow a single object or { verdicts: [...] }
     if (verdicts && Array.isArray(verdicts.verdicts)) {
       verdicts = verdicts.verdicts;
     } else if (verdicts && typeof verdicts === "object" && verdicts.id) {
@@ -147,18 +146,12 @@ async function applyVerdicts(db) {
 
   const dayKey = utcDayKey(new Date());
   const metaRef = db.collection("moderationMeta").doc(`grokCalls-${dayKey}`);
-  const metaSnap = await metaRef.get();
-  let callsToday = metaSnap.exists ? Number(metaSnap.data().count || 0) : 0;
 
   let applied = 0;
   let skipped = 0;
+  let callsToday = 0;
 
   for (const item of verdicts) {
-    if (callsToday >= DAILY_CAP) {
-      console.error(`Daily cap reached (${DAILY_CAP}). Stopping.`);
-      break;
-    }
-
     const id = String(item?.id || "").trim();
     const status = String(item?.status || "").toLowerCase().trim();
     const reason = String(item?.reason || "").slice(0, 500);
@@ -170,41 +163,70 @@ async function applyVerdicts(db) {
     }
 
     const ref = db.collection("comments").doc(id);
-    const snap = await ref.get();
-    if (!snap.exists) {
-      console.error(`Comment not found: ${id}`);
-      skipped += 1;
-      continue;
-    }
-    if (snap.data().status !== "pending") {
-      console.error(`Comment not pending (${snap.data().status}): ${id}`);
-      skipped += 1;
-      continue;
-    }
+    const modRef = db.collection("commentModeration").doc(id);
 
-    const batch = db.batch();
-    batch.update(ref, { status });
-    batch.set(db.collection("commentModeration").doc(id), {
-      model: MODEL,
-      reason,
-      at: admin.firestore.FieldValue.serverTimestamp(),
-      status,
-    });
-    await batch.commit();
+    try {
+      callsToday = await db.runTransaction(async (tx) => {
+        const metaSnap = await tx.get(metaRef);
+        const current = metaSnap.exists ? Number(metaSnap.data().count || 0) : 0;
+        if (current >= DAILY_CAP) {
+          const err = new Error(`Daily cap reached (${DAILY_CAP})`);
+          err.code = "cap";
+          throw err;
+        }
 
-    callsToday += 1;
-    applied += 1;
-    console.error(`${id} -> ${status}`);
+        const commentSnap = await tx.get(ref);
+        if (!commentSnap.exists) {
+          const err = new Error(`Comment not found: ${id}`);
+          err.code = "skip";
+          throw err;
+        }
+        if (commentSnap.data().status !== "pending") {
+          const err = new Error(`Comment not pending (${commentSnap.data().status}): ${id}`);
+          err.code = "skip";
+          throw err;
+        }
+
+        const next = current + 1;
+        tx.update(ref, { status });
+        tx.set(modRef, {
+          model: MODEL,
+          reason,
+          at: admin.firestore.FieldValue.serverTimestamp(),
+          status,
+        });
+        tx.set(
+          metaRef,
+          {
+            count: next,
+            day: dayKey,
+            updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+          },
+          { merge: true }
+        );
+        return next;
+      });
+      applied += 1;
+      console.error(`${id} -> ${status}`);
+    } catch (err) {
+      if (err.code === "cap") {
+        console.error(err.message + ". Stopping.");
+        break;
+      }
+      if (err.code === "skip") {
+        console.error(err.message);
+        skipped += 1;
+        continue;
+      }
+      console.error(`Failed to apply ${id}:`, err.message || err);
+      skipped += 1;
+    }
   }
 
-  await metaRef.set(
-    {
-      count: callsToday,
-      day: dayKey,
-      updatedAt: admin.firestore.FieldValue.serverTimestamp(),
-    },
-    { merge: true }
-  );
+  if (!callsToday) {
+    const metaSnap = await metaRef.get();
+    callsToday = metaSnap.exists ? Number(metaSnap.data().count || 0) : 0;
+  }
 
   printJson({ applied, skipped, callsToday, day: dayKey });
 }
@@ -225,13 +247,10 @@ function loadPostForSlug(postSlug) {
   const title = parts[i + 3];
   if (!year || !month || !day || !title) return "";
 
-  const prefix = `${year}-${month}-${day}-`;
-  if (!fs.existsSync(POSTS_DIR)) return "";
-  const files = fs.readdirSync(POSTS_DIR).filter((f) => f.startsWith(prefix) && f.endsWith(".md"));
-  const exact = `${prefix}${title}.md`;
-  const file = files.includes(exact) ? exact : files[0];
-  if (!file) return "";
-  const raw = fs.readFileSync(path.join(POSTS_DIR, file), "utf8");
+  const exact = `${year}-${month}-${day}-${title}.md`;
+  const filePath = path.join(POSTS_DIR, exact);
+  if (!fs.existsSync(filePath)) return "";
+  const raw = fs.readFileSync(filePath, "utf8");
   return raw.replace(/^---[\s\S]*?---\s*/, "").slice(0, 6000);
 }
 

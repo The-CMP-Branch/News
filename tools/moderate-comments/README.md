@@ -71,7 +71,7 @@ Stdin: a JSON array (or `{ "verdicts": [ … ] }`):
 ]
 ```
 
-`status` must be `approved`, `rejected`, or `held`. Only comments that are still `pending` are updated. Reasons go only to `commentModeration/{id}`. Progress logs go to stderr; a summary JSON object is printed on stdout.
+`status` must be `approved`, `rejected`, or `held`. Only comments that are still `pending` are updated. Each verdict is applied in a Firestore transaction that also increments the daily cap counter, so concurrent `apply` runs cannot overrun the cap. Reasons go only to `commentModeration/{id}`. Progress logs go to stderr; a summary JSON object is printed on stdout. Post text is loaded only from an exact `_posts/YYYY-MM-DD-title.md` match (no same-day fallback).
 
 ## Grokbot flow
 

@@ -70,7 +70,7 @@ Published comments are public on the article page. Limited Markdown (for example
 4. Email accounts must enter their current password. Google accounts confirm with a Google sign-in prompt.
 5. Choose **Delete my account**.
 
-That removes your sign-in account and profile. Rate-limit counters are kept because they contain no personal data. **Comments you already posted stay on the site** with the display name they were published under. To remove a specific comment you wrote, use **Delete** on that comment while signed in, before you delete the account.
+That removes your sign-in account and profile. Rate-limit counters are kept because they contain no personal data. **Comments you already posted stay on the site** with the display name they were published under. To remove a specific comment you wrote, use **Delete** on that comment while signed in (before you delete the account); the text is cleared and readers see “This comment has been removed.”
 
 For other privacy questions, open an issue on our [GitHub repository](https://github.com/The-CMP-Branch/News).
 

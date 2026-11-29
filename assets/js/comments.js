@@ -42,8 +42,8 @@ import {
   initializeAppCheck,
   ReCaptchaEnterpriseProvider,
 } from "https://www.gstatic.com/firebasejs/11.6.0/firebase-app-check.js";
-import { marked } from "https://cdn.jsdelivr.net/npm/marked@15.0.12/+esm";
-import DOMPurify from "https://cdn.jsdelivr.net/npm/dompurify@3.2.6/+esm";
+import { marked, Renderer } from "./vendor/marked.esm.js";
+import DOMPurify from "./vendor/dompurify.esm.js";
 
 const HOUR_MS = 60 * 60 * 1000;
 const DAY_MS = 24 * HOUR_MS;
@@ -352,7 +352,11 @@ function wireAuthUi(auth, db) {
   registerBtn?.addEventListener("click", async () => {
     const email = document.getElementById("comments-email").value.trim();
     const password = document.getElementById("comments-password").value;
-    const name = document.getElementById("comments-display-name").value.trim();
+    const name = normalizeDisplayName(document.getElementById("comments-display-name").value);
+    if (password.length < 8) {
+      showStatus(document.getElementById("comments"), "Password must be at least 8 characters.", "error");
+      return;
+    }
     if (name) {
       const nameError = displayNameError(name);
       if (nameError) {
@@ -411,7 +415,7 @@ function wireAuthUi(auth, db) {
     e.preventDefault();
     const user = auth.currentUser;
     if (!user) return;
-    const name = document.getElementById("comments-account-display-name").value.trim();
+    const name = normalizeDisplayName(document.getElementById("comments-account-display-name").value);
     const nameError = displayNameError(name);
     if (nameError) {
       showStatus(document.getElementById("comments"), nameError, "error");
@@ -440,8 +444,8 @@ function wireAuthUi(auth, db) {
     if (!user || !user.email || !hasPasswordProvider(user)) return;
     const currentPassword = document.getElementById("comments-account-current-password").value;
     const newPassword = document.getElementById("comments-account-new-password").value;
-    if (newPassword.length < 6) {
-      showStatus(document.getElementById("comments"), "New password must be at least 6 characters.", "error");
+    if (newPassword.length < 8) {
+      showStatus(document.getElementById("comments"), "New password must be at least 8 characters.", "error");
       return;
     }
     try {
@@ -862,17 +866,27 @@ function commentElement(c, currentUid, db, isAdminUser = false, ui = {}) {
     meta.appendChild(badge);
   }
 
-  if (currentUid && c.authorUid === currentUid && db) {
+  if (currentUid && c.authorUid === currentUid && db && c.status !== "removed") {
     const del = document.createElement("button");
     del.type = "button";
     del.className = "comments-link-btn comment-delete";
     del.textContent = "Delete";
     del.addEventListener("click", async () => {
-      if (!window.confirm("Delete this comment?")) return;
+      if (!window.confirm("Delete this comment? Readers will see a placeholder.")) return;
       try {
-        await deleteDoc(doc(db, "comments", c.id));
-        if (ui.onDeleted) ui.onDeleted(c.id);
-        else article.remove();
+        clearStatus();
+        // Soft-remove so a public placeholder remains (same as admin Remove).
+        await updateDoc(doc(db, "comments", c.id), { status: "removed", body: "" });
+        if (ui.onStatus) ui.onStatus(c.id, "removed", "");
+        else {
+          article.replaceWith(commentElement(
+            { ...c, status: "removed", body: "" },
+            currentUid,
+            db,
+            isAdminUser,
+            ui
+          ));
+        }
       } catch (err) {
         showStatus(document.getElementById("comments"), err?.message || "Could not delete.", "error");
       }
@@ -911,6 +925,10 @@ function adminActions(c, db, ui) {
     btn.textContent = label;
     btn.disabled = c.status === status;
     btn.addEventListener("click", async () => {
+      if (status === "approved" && !(c.body && c.body.trim())) {
+        showStatus(document.getElementById("comments"), "Cannot approve a comment with no text.", "error");
+        return;
+      }
       if (status === "removed" && !window.confirm("Remove this comment? The text is deleted and readers see a placeholder.")) {
         return;
       }
@@ -937,7 +955,7 @@ function adminActions(c, db, ui) {
 }
 
 const commentMarked = (() => {
-  const renderer = new marked.Renderer();
+  const renderer = new Renderer();
   // Strip disallowed constructs; keep readable fallbacks where useful.
   renderer.html = () => "";
   renderer.image = () => "";
@@ -1059,21 +1077,36 @@ function renderCommentBody(text) {
   });
 }
 
+function normalizeDisplayName(raw) {
+  return String(raw || "")
+    .normalize("NFKC")
+    // Zero-width / bidi / soft hyphen lookalike helpers
+    .replace(/[\u200B-\u200F\u202A-\u202E\u2060-\u2064\uFEFF\u00AD]/g, "")
+    .trim()
+    .slice(0, NAME_MAX)
+    .trim();
+}
+
 function canonicalDisplayName(user) {
   const raw = (user?.displayName && user.displayName.trim())
     || (user?.email ? user.email.split("@")[0].trim() : "")
     || "Reader";
-  return raw.trim().slice(0, NAME_MAX).trim() || "Reader";
+  return normalizeDisplayName(raw) || "Reader";
 }
 
 function displayNameError(name) {
-  if (!name || name.length < 1 || name.length > NAME_MAX) {
+  const normalized = normalizeDisplayName(name);
+  if (!normalized || normalized.length < 1 || normalized.length > NAME_MAX) {
     return `Display name must be 1–${NAME_MAX} characters.`;
   }
-  if (!/^\S(.*\S)?$/.test(name)) {
+  if (!/^\S(.*\S)?$/.test(normalized)) {
     return "Display name cannot start or end with a space.";
   }
-  if (RESERVED_DISPLAY_NAMES.has(name.toLowerCase())) {
+  // ASCII letters/digits and a few separators only — blocks homoglyph impersonation of staff names.
+  if (!/^[A-Za-z0-9]+(?:[ ._-]*[A-Za-z0-9]+)*$/.test(normalized)) {
+    return "Display names may use letters, numbers, spaces, and . _ - only.";
+  }
+  if (RESERVED_DISPLAY_NAMES.has(normalized.toLowerCase())) {
     return "That display name is reserved. Choose another.";
   }
   return "";
@@ -1105,14 +1138,21 @@ function clearStatus() {
 function authErrorMessage(err) {
   const code = err?.code || "";
   if (code === "auth/popup-closed-by-user") return "Sign-in popup was closed.";
-  if (code === "auth/email-already-in-use") return "That email already has an account. Sign in instead.";
-  if (code === "auth/wrong-password" || code === "auth/invalid-credential") return "Incorrect email or password.";
-  if (code === "auth/weak-password") return "Password must be at least 6 characters.";
+  // Avoid leaking whether an email is registered.
+  if (
+    code === "auth/email-already-in-use"
+    || code === "auth/wrong-password"
+    || code === "auth/invalid-credential"
+    || code === "auth/user-not-found"
+    || code === "auth/invalid-email"
+  ) {
+    return "Could not sign in with that email and password. Check the details, or create an account.";
+  }
+  if (code === "auth/weak-password") return "Password must be at least 8 characters.";
   if (code === "auth/too-many-requests") return "Too many attempts. Try again later.";
   if (code === "auth/requires-recent-login") return "For security, confirm your password (or Google sign-in) and try again.";
-  if (code === "auth/user-not-found") return "No account found for that email.";
   if (code === "auth/missing-email") return "Enter your email address first.";
-  return err?.message || "Sign-in failed.";
+  return "Sign-in failed. Try again.";
 }
 
 function commentErrorMessage(err) {

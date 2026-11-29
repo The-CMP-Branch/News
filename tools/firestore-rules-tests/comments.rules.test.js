@@ -538,9 +538,16 @@ describe("admin moderation", () => {
 
   it("allows admin to change status only", async () => {
     await seedUser("admin-user", { admin: true });
-    await seedComment("held3", { status: "held" });
+    await seedComment("held3", { status: "held", body: "ok text" });
     const db = authContext("admin-user").firestore();
     await assertSucceeds(updateDoc(doc(db, "comments", "held3"), { status: "approved" }));
+  });
+
+  it("denies admin approving a comment with empty body", async () => {
+    await seedUser("admin-user", { admin: true });
+    await seedComment("empty1", { status: "removed", body: "" });
+    const db = authContext("admin-user").firestore();
+    await assertFails(updateDoc(doc(db, "comments", "empty1"), { status: "approved" }));
   });
 
   it("allows admin to set removed only by clearing the body", async () => {
@@ -563,6 +570,23 @@ describe("admin moderation", () => {
     await seedComment("wipe1", { status: "removed" });
     const db = authContext("admin-user").firestore();
     await assertSucceeds(deleteDoc(doc(db, "comments", "wipe1")));
+  });
+
+  it("allows author soft-remove and denies author hard-delete", async () => {
+    const uid = "author-del";
+    await seedUser(uid);
+    await seedComment("own1", { status: "approved", body: "mine", authorUid: uid });
+    const db = authContext(uid).firestore();
+    await assertFails(deleteDoc(doc(db, "comments", "own1")));
+    await assertSucceeds(updateDoc(doc(db, "comments", "own1"), { status: "removed", body: "" }));
+  });
+
+  it("denies non-author soft-remove", async () => {
+    await seedUser("author-a");
+    await seedUser("other-b");
+    await seedComment("own2", { status: "approved", body: "x", authorUid: "author-a" });
+    const db = authContext("other-b").firestore();
+    await assertFails(updateDoc(doc(db, "comments", "own2"), { status: "removed", body: "" }));
   });
 });
 

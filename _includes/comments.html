@@ -49,7 +49,7 @@
           <button type="button" class="btn btn-secondary" id="comments-email-register">Create account</button>
           <button type="button" class="comments-link-btn" id="comments-forgot-password">Forgot password?</button>
         </div>
-        <p class="comments-hint">New accounts must verify their email before commenting. Accounts also wait 10 minutes before the first comment.</p>
+        <p class="comments-hint">New accounts must verify their email before commenting. Accounts also wait 10 minutes before the first comment. Passwords need at least 8 characters, with upper and lower case letters, a number, and a special character.</p>
       </form>
     </div>
 
@@ -145,5 +145,20 @@
 </section>
 
 {% if firebase_ready %}
+{%- comment -%}
+  App Check debug flag must be set before the App Check module runs.
+  On localhost the SDK then prints: App Check debug token: "<uuid>"
+{%- endcomment -%}
+<script>
+(function () {
+  var host = location.hostname;
+  if (host === "localhost" || host === "127.0.0.1") {
+    self.FIREBASE_APPCHECK_DEBUG_TOKEN = true;
+    console.info(
+      "[comments] App Check debug mode on. Watch for “App Check debug token: …” from Firebase, then add that UUID under App Check → Manage debug tokens."
+    );
+  }
+})();
+</script>
 <script type="module" src="{{ '/assets/js/comments.js' | relative_url }}"></script>
 {% endif %}

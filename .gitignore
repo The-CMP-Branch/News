@@ -4,9 +4,9 @@ _site/
 .jekyll-cache/
 .jekyll-metadata
 
-# Ruby
+# Ruby (root Bundler path only — do not ignore assets/js/vendor/)
 Gemfile.lock
-vendor/
+/vendor/
 .bundle/
 
 # Node / Firebase tooling

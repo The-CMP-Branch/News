@@ -89,18 +89,25 @@ async function boot(rootEl) {
   });
 
   if (cfg.appCheckSiteKey) {
-    // Local serve (jekyll / localhost): emit a debug token so App Check works
-    // before you enforce, and after you register the token in the console.
+    // Local serve: debug provider (flag may already be set in comments.html).
     const host = window.location.hostname;
-    if (host === "localhost" || host === "127.0.0.1") {
+    const local = host === "localhost" || host === "127.0.0.1";
+    if (local) {
       // Must be set before initializeAppCheck.
       // eslint-disable-next-line no-undef
       self.FIREBASE_APPCHECK_DEBUG_TOKEN = true;
     }
-    initializeAppCheck(app, {
-      provider: new ReCaptchaEnterpriseProvider(cfg.appCheckSiteKey),
-      isTokenAutoRefreshEnabled: true,
-    });
+    try {
+      initializeAppCheck(app, {
+        provider: new ReCaptchaEnterpriseProvider(cfg.appCheckSiteKey),
+        isTokenAutoRefreshEnabled: true,
+      });
+    } catch (err) {
+      console.error("[comments] App Check failed to initialize:", err);
+      throw err;
+    }
+  } else if (location.hostname === "localhost" || location.hostname === "127.0.0.1") {
+    console.warn("[comments] No appCheckSiteKey — App Check is skipped, so no debug token will appear.");
   }
 
   const auth = getAuth(app);
@@ -226,17 +233,21 @@ async function boot(rootEl) {
       verifyHint.hidden = verified;
       syncAccountPanel(user);
       let nameOk = false;
+      let banned = false;
       try {
         const ensured = await ensureUserDoc(db, user);
         nameOk = ensured.ok;
-        if (!ensured.ok && verified) {
+        banned = !!ensured.banned;
+        if (banned) {
+          showStatus(rootEl, ensured.error || "This account cannot post comments.", "error");
+        } else if (!ensured.ok && verified) {
           showStatus(rootEl, ensured.error, "error");
         }
       } catch (err) {
         console.error(err);
         showStatus(rootEl, "Could not save your display name.", "error");
       }
-      compose.hidden = !verified || !nameOk;
+      compose.hidden = !verified || !nameOk || banned;
       thread.uid = user.uid;
       try {
         const isAdminUser = await checkIsAdmin(db, user.uid);
@@ -360,8 +371,9 @@ function wireAuthUi(auth, db) {
     const email = document.getElementById("comments-email").value.trim();
     const password = document.getElementById("comments-password").value;
     const name = normalizeDisplayName(document.getElementById("comments-display-name").value);
-    if (password.length < 8) {
-      showStatus(document.getElementById("comments"), "Password must be at least 8 characters.", "error");
+    const passwordError = passwordPolicyError(password);
+    if (passwordError) {
+      showStatus(document.getElementById("comments"), passwordError, "error");
       return;
     }
     if (name) {
@@ -451,8 +463,9 @@ function wireAuthUi(auth, db) {
     if (!user || !user.email || !hasPasswordProvider(user)) return;
     const currentPassword = document.getElementById("comments-account-current-password").value;
     const newPassword = document.getElementById("comments-account-new-password").value;
-    if (newPassword.length < 8) {
-      showStatus(document.getElementById("comments"), "New password must be at least 8 characters.", "error");
+    const passwordError = passwordPolicyError(newPassword);
+    if (passwordError) {
+      showStatus(document.getElementById("comments"), passwordError, "error");
       return;
     }
     try {
@@ -660,11 +673,28 @@ async function ensureUserDoc(db, user) {
       : { createdAt: serverTimestamp(), displayName: name });
     return error ? { ok: false, error } : { ok: true, name };
   }
+  if (snap.data().banned === true) {
+    return {
+      ok: false,
+      banned: true,
+      error: "This account cannot post comments. Contact the site maintainers if you think that is a mistake.",
+    };
+  }
   if (error) return { ok: false, error };
   if (snap.data().displayName !== name) {
     await updateDoc(ref, { displayName: name });
   }
   return { ok: true, name };
+}
+
+function passwordPolicyError(password) {
+  const pw = String(password || "");
+  if (pw.length < 8) return "Password must be at least 8 characters.";
+  if (!/[a-z]/.test(pw)) return "Password must include a lowercase letter.";
+  if (!/[A-Z]/.test(pw)) return "Password must include an uppercase letter.";
+  if (!/[0-9]/.test(pw)) return "Password must include a number.";
+  if (!/[^A-Za-z0-9]/.test(pw)) return "Password must include a special character.";
+  return "";
 }
 
 async function checkIsAdmin(db, uid) {
@@ -1188,7 +1218,9 @@ function authErrorMessage(err) {
   ) {
     return "Could not sign in with that email and password. Check the details, or create an account.";
   }
-  if (code === "auth/weak-password") return "Password must be at least 8 characters.";
+  if (code === "auth/weak-password") {
+    return "Password must be at least 8 characters and include upper and lower case letters, a number, and a special character.";
+  }
   if (code === "auth/too-many-requests") return "Too many attempts. Try again later.";
   if (code === "auth/requires-recent-login") return "For security, confirm your password (or Google sign-in) and try again.";
   if (code === "auth/missing-email") return "Enter your email address first.";

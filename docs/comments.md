@@ -63,10 +63,19 @@ Classic reCAPTCHA is deprecated. The site uses Firebase’s **reCAPTCHA Enterpri
 ### 3. Confirm locally (Monitor, not Enforce yet)
 
 1. App Check → **APIs**: leave **Cloud Firestore** on **Monitor**.
-2. Open a post at `http://127.0.0.1:4000/News/…`.
-3. DevTools → Console: localhost sets `FIREBASE_APPCHECK_DEBUG_TOKEN = true` and logs a UUID — copy it.
-4. App Check → your web app → **Manage debug tokens** → add that UUID.
+2. Serve locally and open a **post** page (comments only load on posts):  
+   `http://127.0.0.1:4000/News/…` (must be `localhost` or `127.0.0.1`, not a LAN IP).
+3. DevTools → **Console** (clear filters; show Info). You should see:
+   - `[comments] App Check debug mode on…`
+   - then Firebase: `App Check debug token: "<uuid>"…`
+4. App Check → your web app → ⋮ → **Manage debug tokens** → add that UUID.
 5. Reload, sign in, try comments. Metrics should show verified requests.
+
+**If no UUID appears**, generate one in the console instead:
+
+1. App Check → web app → ⋮ → **Manage debug tokens** → **Add debug token** → **Generate**.
+2. Copy the UUID (keep it private; do not commit it).
+3. Temporarily change the localhost block in `_includes/comments.html` from `true` to that quoted UUID string, restart `jekyll serve`, reload. Revert to `true` before committing.
 
 ### 4. Enforce on Firestore
 
@@ -107,10 +116,11 @@ Those web values are public by design. Never commit the service-account private 
 - **App Check** (reCAPTCHA Enterprise / Fraud Defense) before going live.
 - **Grok daily cap** (default 100) in `moderationMeta/grokCalls-YYYY-MM-DD`, incremented inside a transaction per applied verdict.
 - Comment bodies may use limited Markdown (emphasis, lists, links, code). The client uses vendored `marked` + `DOMPurify` under `assets/js/vendor/` (not a live CDN) and sanitizes before `innerHTML`. Moderation still sees the raw string.
-- Auth error messages do not reveal whether an email is already registered. New passwords must be at least 8 characters in the UI.
+- Auth error messages do not reveal whether an email is already registered. New passwords must be at least 8 characters with upper and lower case, a number, and a special character (matches the Firebase Auth password policy).
 - The public thread is paged (20 comments, oldest first, then newer pages). Admins page every status the same way. A signed-in reader also sees up to 100 of their own comments on that post, including ones that are not public yet. Their comments that fall inside the loaded page stay in order. Newer ones of theirs are listed after **Load more comments**, so they are not shown as the next comments while older public ones are still unloaded.
 - Users can delete their Auth account from the account panel (type `delete` to confirm). The profile doc is removed. The quota doc is kept so the rate limit cannot be reset.
 - Authors and **admins** soft-remove comments (`status: removed`, `body: ""`) so readers see “This comment has been removed”. Admins can approve/reject any comment; approving requires a non-empty body. Hard-delete is admin-only. Clients cannot set the admin flag.
+- **Banned** accounts (`users/{uid}.banned = true`, set in the console) cannot create comments or update quotas. They can still sign in, soft-remove their own comments, and delete their account.
 
 ## Admin accounts
 
@@ -124,6 +134,23 @@ Admins are assigned only in the Firebase console (or Admin SDK), never from the 
 4. Sign in as that user on a post page. You should see **Approve** / **Reject** / **Remove** on every comment, including held, pending, approved, and rejected. **Remove** deletes the comment text. Deploy the composite indexes (`npm run deploy:firestore:indexes`) or the paged queries will fail.
 
 To revoke admin, set `admin` to `false` or delete the field.
+
+### Ban a user
+
+1. **Authentication** → copy the user’s **UID**.
+2. **Firestore** → `users/{uid}` → add boolean `banned` = `true` (or set an existing field).
+3. They can no longer post. Clear `banned` or set it to `false` to reinstate.
+
+### Check App Check enforcement
+
+1. Open [Firebase Console](https://console.firebase.google.com/) → project **the-cmp-branch**.
+2. **Build** → **App Check** (or **Security** → **App Check**).
+3. Open the **APIs** tab.
+4. Find **Cloud Firestore**.
+5. Status should be **Enforced** (not only Monitor / Unenforced).
+6. If it still says Monitor, open it and choose **Enforce**, then confirm.
+
+Also confirm the web app is registered with **reCAPTCHA Enterprise** and that production traffic shows verified requests in App Check metrics.
 
 ## Moderation
 

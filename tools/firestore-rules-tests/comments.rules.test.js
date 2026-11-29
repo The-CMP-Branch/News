@@ -66,13 +66,14 @@ function authContext(uid, { emailVerified = true, email = "user@example.com" } =
   });
 }
 
-async function seedUser(uid, { ageMinutes = 15, admin = false, displayName = "Tester" } = {}) {
+async function seedUser(uid, { ageMinutes = 15, admin = false, banned = false, displayName = "Tester" } = {}) {
   await testEnv.withSecurityRulesDisabled(async (context) => {
     const db = context.firestore();
     const createdAt = Timestamp.fromMillis(Date.now() - ageMinutes * 60 * 1000);
     const data = { createdAt };
     if (displayName != null) data.displayName = displayName;
     if (admin) data.admin = true;
+    if (banned) data.banned = true;
     await setDoc(doc(db, "users", uid), data);
   });
 }
@@ -155,6 +156,20 @@ describe("auth gates", () => {
     await seedUser(uid, { ageMinutes: 2 });
     const db = authContext(uid).firestore();
     await assertFails(tryCreateComment(db, uid));
+  });
+
+  it("denies banned users from creating comments", async () => {
+    const uid = "user-banned";
+    await seedUser(uid, { banned: true });
+    const db = authContext(uid).firestore();
+    await assertFails(tryCreateComment(db, uid));
+  });
+
+  it("denies clients setting banned on their profile", async () => {
+    const uid = "user-self-ban";
+    await seedUser(uid);
+    const db = authContext(uid).firestore();
+    await assertFails(updateDoc(doc(db, "users", uid), { banned: true }));
   });
 });
 

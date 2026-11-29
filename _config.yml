@@ -43,7 +43,8 @@ exclude:
   - Gemfile
   - Gemfile.lock
   - CONTRIBUTING.md
-  - vendor/
+  - vendor
+
   - README.md
   - screenshots/
   - assets/*.old

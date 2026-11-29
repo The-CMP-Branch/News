@@ -16,7 +16,7 @@ service cloud.firestore {
     function isAdmin() {
       return isSignedIn()
         && exists(/databases/$(database)/documents/users/$(request.auth.uid))
-        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.admin == true;
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('admin', false) == true;
     }
 
     function commentsEnabled() {
@@ -77,6 +77,12 @@ service cloud.firestore {
     function accountOldEnough() {
       return userDoc().data.keys().hasAll(['createdAt'])
         && request.time > userDoc().data.createdAt + duration.value(10, 'm');
+    }
+
+    // Set manually in the console: users/{uid}.banned = true
+    function isBanned() {
+      return exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('banned', false) == true;
     }
 
     function isString(val, minLen, maxLen) {
@@ -178,7 +184,7 @@ service cloud.firestore {
     match /users/{uid} {
       allow read: if isOwner(uid);
       allow create: if isOwner(uid) && validUserCreate();
-      // Display name only. createdAt and admin cannot be changed from the client.
+      // Display name only. createdAt, admin, and banned cannot be changed from the client.
       allow update: if isOwner(uid)
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['displayName'])
         && validDisplayName(request.resource.data.displayName);
@@ -190,10 +196,12 @@ service cloud.firestore {
       allow create: if isOwner(uid)
         && commentsEnabled()
         && isVerified()
+        && !isBanned()
         && quotaCreateValid();
       allow update: if isOwner(uid)
         && commentsEnabled()
         && isVerified()
+        && !isBanned()
         && quotaUpdateValid();
       // Clients must not delete this. A fresh create would reset the counters.
       allow delete: if false;
@@ -210,6 +218,7 @@ service cloud.firestore {
 
       allow create: if commentsEnabled()
         && isVerified()
+        && !isBanned()
         && accountOldEnough()
         && validCommentCreate()
         && quotaTiedToComment(commentId);

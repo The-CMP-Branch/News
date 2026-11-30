@@ -450,6 +450,31 @@ describe("user profile", () => {
     await assertSucceeds(deleteDoc(doc(db, "users", uid)));
   });
 
+  it("denies a banned user deleting their profile (would lift the ban)", async () => {
+    const uid = "banned-del";
+    await seedUser(uid, { banned: true });
+    const db = authContext(uid).firestore();
+    await assertFails(deleteDoc(doc(db, "users", uid)));
+  });
+
+  it("denies reserved names written with separators or digits", async () => {
+    const names = ["Site_Admin", "The  CMP  Branch", "TheCMPBranch", "Admin1", "CMP-Branch", "Mod 2", "Moderators"];
+    for (const [i, displayName] of names.entries()) {
+      const uid = `reserved-${i}`;
+      const db = authContext(uid).firestore();
+      await assertFails(setDoc(doc(db, "users", uid), { createdAt: serverTimestamp(), displayName }));
+    }
+  });
+
+  it("allows ordinary names that contain staff words", async () => {
+    const names = ["Modern Mike", "Editorial Fan", "Pat.Smith", "cmp_fan"];
+    for (const [i, displayName] of names.entries()) {
+      const uid = `ordinary-${i}`;
+      const db = authContext(uid).firestore();
+      await assertSucceeds(setDoc(doc(db, "users", uid), { createdAt: serverTimestamp(), displayName }));
+    }
+  });
+
   it("denies deleting another user doc", async () => {
     await seedUser("owner-user");
     const db = authContext("other-user").firestore();
@@ -594,6 +619,30 @@ describe("admin moderation", () => {
     const db = authContext(uid).firestore();
     await assertFails(deleteDoc(doc(db, "comments", "own1")));
     await assertSucceeds(updateDoc(doc(db, "comments", "own1"), { status: "removed", body: "" }));
+  });
+
+  it("denies author soft-remove of an unpublished comment", async () => {
+    const uid = "author-unpub";
+    await seedUser(uid);
+    for (const status of ["pending", "held", "rejected"]) {
+      await seedComment(`unpub-${status}`, { status, body: "mine", authorUid: uid });
+    }
+    const db = authContext(uid).firestore();
+    for (const status of ["pending", "held", "rejected"]) {
+      await assertFails(updateDoc(doc(db, "comments", `unpub-${status}`), { status: "removed", body: "" }));
+    }
+  });
+
+  it("allows author hard-delete of an unpublished comment only", async () => {
+    const uid = "author-hard";
+    await seedUser(uid);
+    await seedComment("hard-pending", { status: "pending", body: "mine", authorUid: uid });
+    await seedComment("hard-removed", { status: "removed", body: "", authorUid: uid });
+    await seedComment("hard-other", { status: "pending", body: "theirs", authorUid: "someone-else" });
+    const db = authContext(uid).firestore();
+    await assertSucceeds(deleteDoc(doc(db, "comments", "hard-pending")));
+    await assertFails(deleteDoc(doc(db, "comments", "hard-removed")));
+    await assertFails(deleteDoc(doc(db, "comments", "hard-other")));
   });
 
   it("denies non-author soft-remove", async () => {

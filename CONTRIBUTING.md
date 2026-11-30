@@ -128,6 +128,10 @@ git push origin add-article-descriptive-name
 | `source_name` | When sharing news | Name of the source site |
 | `image` | Optional | Path to an image used in the article (e.g. `/assets/images/example.png`), used for social share previews. Falls back to the site logo |
 | `image_alt` | With `image` | Short description of the share image |
+| `updated` | Corrections only | Date of a published correction, `YYYY-MM-DD`. Do not change `date`. Shows a small "Updated …" badge on the article and home-page cards |
+| `update_note` | With `updated` | Short factual explanation. The post layout shows it as an italic "Update (D Mon YYYY): …" line |
+
+When correcting a published article, keep the original `date`. Set `updated` (and usually `update_note`) instead of re-dating the post.
 
 ### Content Best Practices
 

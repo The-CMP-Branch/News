@@ -2,7 +2,9 @@
 layout: post
 title: "Archicast Runs RISC OS 3.11 Natively on the Sega Dreamcast"
 date: 2026-11-08 07:05:00 +0000
-summary: "Richard Stokes has published Archicast, a KallistiOS project that recompiles RISC OS 3.11 ahead of time for the Sega Dreamcast. Builders must supply their own RISC OS ROM; it is never included in the repository."
+updated: 2026-11-30
+update_note: "the Archicast build now downloads the RISC OS 3.11 and 3.71 ROMs from archive.org when they are not already present; builders no longer have to supply their own copy."
+summary: "Richard Stokes has published Archicast, a KallistiOS project that recompiles RISC OS 3.11 ahead of time for the Sega Dreamcast. The build downloads the RISC OS 3.11 and 3.71 ROMs from archive.org if they are not already present; they are never committed to the repository."
 tags: [software, hardware]
 source_url: "https://github.com/richstokes/Archicast"
 source_name: "GitHub"
@@ -14,9 +16,9 @@ Archicast is built on KallistiOS. RISC OS itself is not emulated, and there is n
 
 The project's archive disc carries 261 Archimedes titles drawn from archive.org. Stokes reports that about a dozen have been tested, including Lemmings, Elite, Populous and Maestro, and that the rest are untested. Software that needs its original floppy or checks copy protection will not run.
 
-## Own RISC OS ROM required
+## RISC OS ROM
 
-Archicast does not include RISC OS. RISC OS 3.11 remains Acorn's copyrighted ROM, and builders must supply their own copy. The documented build expects four 512KB chip dumps; the ROM is never committed to the repository. There is no redistributable disc image on GitHub for that reason: the public tree is source, and a build with a locally held ROM produces the Dreamcast image. The README also describes running that image in the Flycast emulator.
+Archicast does not commit RISC OS to the repository. The documented 3.11 build expects four 512KB chip dumps; if any are missing, the build downloads RISC OS 3.11 from archive.org, checks the hashes and splits it into those files. The RISC OS 3.71 ROM is downloaded from the same archive.org collection if it is not already present. There is no redistributable disc image on GitHub: the public tree is source, and a local build produces the Dreamcast image. The README also describes running that image in the Flycast emulator.
 
 ## Current status
 

@@ -109,6 +109,8 @@ Links work too: [RISC OS](https://www.riscosopen.org/)
 | `source_name` | When applicable | Name of the source website |
 | `image` | Optional | Image path for social share previews (falls back to the site logo) |
 | `image_alt` | With `image` | Short description of the share image |
+| `updated` | Corrections only | Correction date (`YYYY-MM-DD`). Do not change `date`. Shows an "Updated …" badge |
+| `update_note` | With `updated` | Short explanation shown as an italic update line on the article |
 
 ### Content Guidelines
 

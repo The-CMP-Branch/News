@@ -10,7 +10,7 @@ image: /assets/images/bbc-micro-model-b.jpg
 image_alt: "An Acorn BBC Microcomputer, front view"
 ---
 
-Tomorrow, 1 December 2026, is 45 years since the BBC Micro was launched. [Wikipedia](https://en.wikipedia.org/wiki/BBC_Micro) gives its release date as 1 December 1981, and The Register's [30th anniversary piece](https://www.theregister.com/on-prem/2011/11/30/the_bbc-micro-turns-30/560543) says it was "unveiled on 1 December 1981 as the Model A and Model B".
+Tomorrow, 1 December 2026, is 45 years since the BBC Micro was launched. [Wikipedia](https://en.wikipedia.org/wiki/BBC_Micro) gives its release date as 1 December 1981, and The Register's [30th anniversary piece](https://www.theregister.com/on-prem/2011/11/30/the-bbc-micro-turns-30/560543) says it was "unveiled on 1 December 1981 as the Model A and Model B".
 
 [![An Acorn BBC Microcomputer, front view]({{ '/assets/images/bbc-micro-model-b.jpg' | relative_url }}){: width="1024" height="730" loading="lazy"}]({{ '/assets/images/bbc-micro-model-b.jpg' | relative_url }})
 
@@ -36,4 +36,4 @@ The BBC Micro also played a direct part in what came next. Steve Furber wrote th
 
 This site recently looked back at the [ARM2]({{ '/2026/11/22/arm2-first-risc-chip-home-computer/' | relative_url }}) and the [BBC Domesday Project]({{ '/2026/11/25/bbc-domesday-project-40-years/' | relative_url }}), and covered [Steve Furber on the BBC Micro and the birth of ARM]({{ '/2026/11/17/steve-furber-peterman-pod-bbc-micro-arm/' | relative_url }}).
 
-Further reading: [BBC Micro on Wikipedia](https://en.wikipedia.org/wiki/BBC_Micro), [The Register: The BBC Micro turns 30](https://www.theregister.com/on-prem/2011/11/30/the_bbc-micro-turns-30/560543), and the [Centre for Computing History](https://www.computinghistory.org.uk/det/182/Acorn-BBC-Micro-Model-B/).
+Further reading: [BBC Micro on Wikipedia](https://en.wikipedia.org/wiki/BBC_Micro), [The Register: The BBC Micro turns 30](https://www.theregister.com/on-prem/2011/11/30/the-bbc-micro-turns-30/560543), and the [Centre for Computing History](https://www.computinghistory.org.uk/det/182/Acorn-BBC-Micro-Model-B/).

@@ -5,8 +5,9 @@ url: "https://the-cmp-branch.github.io"
 baseurl: "/News"
 goatcounter: "https://the-cmp-branch.goatcounter.com/count"
 
-# Comments (Firebase). Keep false until the Firebase project, App Check, and
-# siteConfig/comments kill switch are ready. Public web config is safe to commit.
+# Comments (Firebase). Set false to leave the comment UI out of the build.
+# Enforce App Check on Firestore before setting siteConfig/comments.enabled to
+# true (docs/comments.md). Public web config is safe to commit.
 comments_enabled: true
 firebase:
   apiKey: "AIzaSyDlI2fCaKgRDBmWc3iQWlcen62v_brukfU"

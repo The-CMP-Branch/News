@@ -245,7 +245,9 @@ function loadPostForSlug(postSlug) {
   const month = parts[i + 1];
   const day = parts[i + 2];
   const title = parts[i + 3];
-  if (!year || !month || !day || !title) return "";
+  // postSlug is client-supplied, so only accept a plain date and file name.
+  if (!/^\d{4}$/.test(year || "") || !/^\d{2}$/.test(month || "") || !/^\d{2}$/.test(day || "")) return "";
+  if (!/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(title || "")) return "";
 
   const exact = `${year}-${month}-${day}-${title}.md`;
   const filePath = path.join(POSTS_DIR, exact);

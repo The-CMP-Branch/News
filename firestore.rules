@@ -58,11 +58,19 @@ service cloud.firestore {
     }
 
     // Staff titles and the site name are not allowed as a commenter's display name.
+    // Separators are stripped first so "Site_Admin" or "The  CMP  Branch" match too.
+    // Keep in step with reservedDisplayName() in assets/js/comments.js.
+    function reservedDisplayName(name) {
+      let squashed = name.lower().replace('[ ._-]', '');
+      return squashed.matches('.*(admin|moderator|cmpbranch).*')
+        || squashed.matches('(the)?(mod|mods|editor|cmp|staff)[0-9]*');
+    }
+
     // Letters/digits ASCII only so lookalike Unicode cannot impersonate staff.
     function validDisplayName(name) {
       return isString(name, 1, 40)
         && name.matches('^[A-Za-z0-9]+([ ._-]*[A-Za-z0-9]+)*$')
-        && !name.matches('(?i)^(admin|administrator|moderator|mod|editor|the cmp branch|cmp branch|cmp|news admin|site admin)$');
+        && !reservedDisplayName(name);
     }
 
     function validUserCreate() {
@@ -188,7 +196,8 @@ service cloud.firestore {
       allow update: if isOwner(uid)
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['displayName'])
         && validDisplayName(request.resource.data.displayName);
-      allow delete: if isOwner(uid);
+      // A banned profile stays, or deleting and recreating it would lift the ban.
+      allow delete: if isOwner(uid) && resource.data.get('banned', false) != true;
     }
 
     match /commentQuotas/{uid} {
@@ -223,14 +232,20 @@ service cloud.firestore {
         && validCommentCreate()
         && quotaTiedToComment(commentId);
 
-      // Admins moderate any status; authors may only soft-remove their own (placeholder).
+      // Admins moderate any status. Authors may soft-remove their own published
+      // comment, which leaves a placeholder.
       allow update: if adminStatusOnlyUpdate()
         || (isSignedIn()
           && resource.data.authorUid == request.auth.uid
+          && resource.data.status == 'approved'
           && softRemoveUpdate());
 
-      // Hard delete is admin-only cleanup. Authors soft-remove instead.
-      allow delete: if isAdmin();
+      // Authors delete their own unpublished comments outright, so no placeholder
+      // appears for text that was never public. Admins may delete anything.
+      allow delete: if isAdmin()
+        || (isSignedIn()
+          && resource.data.authorUid == request.auth.uid
+          && resource.data.status in ['pending', 'held', 'rejected']);
     }
 
     // Private moderation notes — Admin SDK / console only.

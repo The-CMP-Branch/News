@@ -14,7 +14,6 @@ import {
   createUserWithEmailAndPassword,
   sendEmailVerification,
   sendPasswordResetEmail,
-  updateProfile,
   updatePassword,
   deleteUser,
   reauthenticateWithCredential,
@@ -52,18 +51,12 @@ const DAY_CAP = 20;
 const BODY_MAX = 2000;
 const PAGE_SIZE = 20;
 const NAME_MAX = 40;
-const RESERVED_DISPLAY_NAMES = new Set([
-  "admin",
-  "administrator",
-  "moderator",
-  "mod",
-  "editor",
-  "the cmp branch",
-  "cmp branch",
-  "cmp",
-  "news admin",
-  "site admin",
-]);
+// Lets a just-expired quota window be reused when the device clock runs a little fast.
+const QUOTA_RESET_MARGIN_MS = 5 * 60 * 1000;
+const NEEDS_NAME_MESSAGE = "Choose a display name under Account before you comment. It is shown next to your comments.";
+
+// The display name saved in users/{uid}. Empty until the reader chooses one.
+let profileName = "";
 
 const root = document.getElementById("comments");
 if (!root) {
@@ -228,10 +221,8 @@ async function boot(rootEl) {
     if (user) {
       signedOut.hidden = true;
       signedIn.hidden = false;
-      userNameEl.textContent = canonicalDisplayName(user);
       const verified = !!user.emailVerified;
       verifyHint.hidden = verified;
-      syncAccountPanel(user);
       let nameOk = false;
       let banned = false;
       try {
@@ -240,13 +231,17 @@ async function boot(rootEl) {
         banned = !!ensured.banned;
         if (banned) {
           showStatus(rootEl, ensured.error || "This account cannot post comments.", "error");
-        } else if (!ensured.ok && verified) {
-          showStatus(rootEl, ensured.error, "error");
+        } else if (ensured.needsName && verified) {
+          showStatus(rootEl, ensured.error, "info");
+          const accountPanel = document.getElementById("comments-account-panel");
+          if (accountPanel) accountPanel.hidden = false;
         }
       } catch (err) {
         console.error(err);
-        showStatus(rootEl, "Could not save your display name.", "error");
+        showStatus(rootEl, "Could not load your profile.", "error");
       }
+      userNameEl.textContent = signedInLabel(user);
+      syncAccountPanel(user);
       compose.hidden = !verified || !nameOk || banned;
       thread.uid = user.uid;
       try {
@@ -273,6 +268,7 @@ async function boot(rootEl) {
       if (accountPanel) accountPanel.hidden = true;
       thread.uid = null;
       thread.own = [];
+      profileName = "";
       if (loadedKey !== "anon") {
         loadedKey = "anon";
         await reloadThread(false);
@@ -314,7 +310,7 @@ function syncAccountPanel(user) {
   const deleteInput = document.getElementById("comments-delete-confirm-input");
   const deletePassword = document.getElementById("comments-delete-password");
   if (nameInput) {
-    nameInput.value = user.displayName || "";
+    nameInput.value = profileName;
   }
   const emailPassword = hasPasswordProvider(user);
   if (passwordForm) passwordForm.hidden = !emailPassword;
@@ -387,7 +383,9 @@ function wireAuthUi(auth, db) {
       clearStatus();
       const cred = await createUserWithEmailAndPassword(auth, email, password);
       if (name) {
-        await updateProfile(cred.user, { displayName: name });
+        await saveDisplayName(db, cred.user.uid, name);
+        if (userNameEl) userNameEl.textContent = signedInLabel(cred.user);
+        syncAccountPanel(cred.user);
       }
       await sendEmailVerification(cred.user);
       showStatus(
@@ -442,18 +440,19 @@ function wireAuthUi(auth, db) {
     }
     try {
       clearStatus();
-      await updateProfile(user, { displayName: name });
+      await saveDisplayName(db, user.uid, name);
       const ensured = await ensureUserDoc(db, user);
+      if (userNameEl) userNameEl.textContent = signedInLabel(user);
+      const compose = document.getElementById("comments-compose");
+      if (compose) compose.hidden = !user.emailVerified || !ensured.ok;
       if (!ensured.ok) {
         showStatus(document.getElementById("comments"), ensured.error, "error");
         return;
       }
-      if (userNameEl) userNameEl.textContent = ensured.name;
-      const compose = document.getElementById("comments-compose");
-      if (compose) compose.hidden = !user.emailVerified;
       showStatus(document.getElementById("comments"), "Display name updated. It applies to new comments.", "info");
     } catch (err) {
-      showStatus(document.getElementById("comments"), authErrorMessage(err), "error");
+      console.error(err);
+      showStatus(document.getElementById("comments"), "Could not save your display name.", "error");
     }
   });
 
@@ -638,8 +637,10 @@ function nextQuotaFields(existing, nowMs, commentId) {
 
   let hourCount = existing?.hourCount ?? 0;
   let dayCount = existing?.dayCount ?? 0;
-  const resetHour = hourStart == null || nowMs - hourStart >= HOUR_MS;
-  const resetDay = dayStart == null || nowMs - dayStart >= DAY_MS;
+  // Reset only once the window has clearly expired. Rules compare against server
+  // time, and an increment in the old window is always accepted under the cap.
+  const resetHour = hourStart == null || nowMs - hourStart >= HOUR_MS + QUOTA_RESET_MARGIN_MS;
+  const resetDay = dayStart == null || nowMs - dayStart >= DAY_MS + QUOTA_RESET_MARGIN_MS;
 
   if (resetHour) hourCount = 0;
   if (resetDay) dayCount = 0;
@@ -662,29 +663,53 @@ function nextQuotaFields(existing, nowMs, commentId) {
 }
 
 async function ensureUserDoc(db, user) {
-  const name = canonicalDisplayName(user);
-  const error = displayNameError(name);
   const ref = doc(db, "users", user.uid);
-  const snap = await getDoc(ref);
+  let snap = await getDoc(ref);
   if (!snap.exists()) {
-    // Start the account-age clock even when the provider name is reserved.
-    await setDoc(ref, error
-      ? { createdAt: serverTimestamp() }
-      : { createdAt: serverTimestamp(), displayName: name });
-    return error ? { ok: false, error } : { ok: true, name };
+    // Start the account-age clock. The display name is only set when the reader chooses one.
+    try {
+      await setDoc(ref, { createdAt: serverTimestamp() });
+    } catch (err) {
+      // Another tab or the sign-up flow created it first.
+      if (err?.code !== "permission-denied") throw err;
+    }
+    snap = await getDoc(ref);
   }
-  if (snap.data().banned === true) {
+  const data = snap.exists() ? snap.data() : {};
+  const name = typeof data.displayName === "string" ? data.displayName : "";
+  profileName = name;
+  if (data.banned === true) {
     return {
       ok: false,
       banned: true,
       error: "This account cannot post comments. Contact the site maintainers if you think that is a mistake.",
     };
   }
-  if (error) return { ok: false, error };
-  if (snap.data().displayName !== name) {
-    await updateDoc(ref, { displayName: name });
-  }
+  if (!name) return { ok: false, needsName: true, error: NEEDS_NAME_MESSAGE };
+  const error = displayNameError(name);
+  if (error) return { ok: false, needsName: true, error };
   return { ok: true, name };
+}
+
+async function saveDisplayName(db, uid, name) {
+  const ref = doc(db, "users", uid);
+  const snap = await getDoc(ref);
+  if (snap.exists()) {
+    await updateDoc(ref, { displayName: name });
+  } else {
+    try {
+      await setDoc(ref, { createdAt: serverTimestamp(), displayName: name });
+    } catch (err) {
+      // Lost a race with ensureUserDoc creating the profile.
+      if (err?.code !== "permission-denied") throw err;
+      await updateDoc(ref, { displayName: name });
+    }
+  }
+  profileName = name;
+}
+
+function signedInLabel(user) {
+  return profileName || user?.email || "your account";
 }
 
 function passwordPolicyError(password) {
@@ -739,22 +764,39 @@ function pagedQuery(db, filters, cursor) {
 }
 
 function commentStream(name, build) {
-  return { name, build, cursor: null, hasMore: true };
+  return { name, build, cursor: null, lastTime: -Infinity, hasMore: true };
 }
 
-// Next oldest page of the merged streams. Each stream contributes at most PAGE_SIZE,
-// which is enough to know the global next PAGE_SIZE. Leftovers stay in the pool.
+// Every stream with more to fetch has returned all its comments up to this time.
+function streamsBoundary(streams) {
+  let boundary = Infinity;
+  for (const stream of streams) {
+    if (stream.hasMore && stream.lastTime < boundary) boundary = stream.lastTime;
+  }
+  return boundary;
+}
+
+// Next oldest page of the merged streams. A pooled comment is only shown once no
+// stream could still return an older one, so the thread stays in order.
 async function takeCommentPage(thread) {
-  if (thread.pool.length < PAGE_SIZE && thread.streams.some((stream) => stream.hasMore)) {
+  for (;;) {
+    const boundary = streamsBoundary(thread.streams);
+    const ready = thread.pool.filter((c) => commentTime(c) <= boundary).length;
+    if (ready >= PAGE_SIZE || boundary === Infinity) break;
+
+    const lagging = thread.streams.filter((stream) => stream.hasMore && stream.lastTime === boundary);
     const pulled = [];
     const failures = [];
     let anySuccess = false;
-    await Promise.all(thread.streams.map(async (stream) => {
-      if (!stream.hasMore) return;
+    await Promise.all(lagging.map(async (stream) => {
       try {
         const snap = await getDocs(stream.build(stream.cursor));
         anySuccess = true;
-        if (snap.docs.length) stream.cursor = snap.docs[snap.docs.length - 1];
+        if (snap.docs.length) {
+          stream.cursor = snap.docs[snap.docs.length - 1];
+          const last = normalizeComment(stream.cursor.id, stream.cursor.data());
+          stream.lastTime = commentTime(last);
+        }
         stream.hasMore = snap.docs.length === PAGE_SIZE;
         for (const d of snap.docs) pulled.push(normalizeComment(d.id, d.data()));
       } catch (err) {
@@ -768,13 +810,18 @@ async function takeCommentPage(thread) {
         }
       }
     }));
-    if (!anySuccess && failures.length) {
+    if (!anySuccess && failures.length && !thread.pool.length && !thread.shown.length) {
       throw failures[0];
     }
     const seen = new Set(thread.pool.map((c) => c.id).concat(thread.shown.map((c) => c.id)));
     thread.pool = sortOldestFirst(thread.pool.concat(pulled.filter((c) => !seen.has(c.id))));
   }
-  const comments = thread.pool.splice(0, PAGE_SIZE);
+  const boundary = streamsBoundary(thread.streams);
+  let count = 0;
+  while (count < thread.pool.length && count < PAGE_SIZE && commentTime(thread.pool[count]) <= boundary) {
+    count += 1;
+  }
+  const comments = thread.pool.splice(0, count);
   const hasMore = thread.pool.length > 0 || thread.streams.some((stream) => stream.hasMore);
   return { comments, hasMore };
 }
@@ -941,10 +988,20 @@ function commentElement(c, currentUid, db, isAdminUser = false, ui = {}) {
     del.type = "button";
     del.className = "comments-link-btn comment-delete";
     del.textContent = "Delete";
+    const published = c.status === "approved";
     del.addEventListener("click", async () => {
-      if (!window.confirm("Delete this comment? Readers will see a placeholder.")) return;
+      const prompt = published
+        ? "Delete this comment? Readers will see a placeholder."
+        : "Delete this comment? It has not been published, so it is removed completely.";
+      if (!window.confirm(prompt)) return;
       try {
         clearStatus();
+        if (!published) {
+          await deleteDoc(doc(db, "comments", c.id));
+          if (ui.onDeleted) ui.onDeleted(c.id);
+          else article.remove();
+          return;
+        }
         // Soft-remove so a public placeholder remains (same as admin Remove).
         await updateDoc(doc(db, "comments", c.id), { status: "removed", body: "" });
         if (ui.onStatus) ui.onStatus(c.id, "removed", "");
@@ -1029,8 +1086,16 @@ const commentMarked = (() => {
   // Strip disallowed constructs; keep readable fallbacks where useful.
   renderer.html = () => "";
   renderer.image = () => "";
-  renderer.heading = () => "";
-  renderer.table = () => "";
+  // Headings and tables become plain paragraphs so their text is not lost.
+  renderer.heading = function heading({ tokens }) {
+    return `<p>${this.parser.parseInline(tokens)}</p>\n`;
+  };
+  renderer.table = function table(token) {
+    const rows = [token.header, ...token.rows];
+    return rows
+      .map((row) => `<p>${row.map((cell) => this.parser.parseInline(cell.tokens)).join(" | ")}</p>\n`)
+      .join("");
+  };
   renderer.hr = () => "";
 
   marked.setOptions({
@@ -1047,7 +1112,7 @@ const commentMarked = (() => {
       node.removeAttribute("href");
     }
     node.setAttribute("target", "_blank");
-    node.setAttribute("rel", "noopener noreferrer");
+    node.setAttribute("rel", "nofollow ugc noopener noreferrer");
   });
 
   return marked;
@@ -1157,11 +1222,11 @@ function normalizeDisplayName(raw) {
     .trim();
 }
 
-function canonicalDisplayName(user) {
-  const raw = (user?.displayName && user.displayName.trim())
-    || (user?.email ? user.email.split("@")[0].trim() : "")
-    || "Reader";
-  return normalizeDisplayName(raw) || "Reader";
+// Keep in step with reservedDisplayName() in firestore.rules.
+function reservedDisplayName(name) {
+  const squashed = name.toLowerCase().replace(/[ ._-]/g, "");
+  return /(admin|moderator|cmpbranch)/.test(squashed)
+    || /^(the)?(mod|mods|editor|cmp|staff)[0-9]*$/.test(squashed);
 }
 
 function displayNameError(name) {
@@ -1176,7 +1241,7 @@ function displayNameError(name) {
   if (!/^[A-Za-z0-9]+(?:[ ._-]*[A-Za-z0-9]+)*$/.test(normalized)) {
     return "Display names may use letters, numbers, spaces, and . _ - only.";
   }
-  if (RESERVED_DISPLAY_NAMES.has(normalized.toLowerCase())) {
+  if (reservedDisplayName(normalized)) {
     return "That display name is reserved. Choose another.";
   }
   return "";

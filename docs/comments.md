@@ -33,7 +33,9 @@ Turn the kill switch off in the Firebase console (or Admin SDK) without a git de
 6. Create document `siteConfig/comments` with `{ "enabled": false }`.
 7. Set up **App Check** (see below). Enforce on Firestore **before** turning comments fully on in production.
 8. Create a service account for the news bot only. Store the JSON **outside** this repository. Point `GOOGLE_APPLICATION_CREDENTIALS` at it when running moderation.
-9. Do **not** enable Cloud Functions or phone auth.
+9. **Authentication** → **Settings** → **Password policy**: require at least 8 characters with upper and lower case, a number, and a special character, and enforce it.
+10. **Authentication** → **Settings** → **User actions**: turn on **Email enumeration protection**.
+11. Do **not** enable Cloud Functions or phone auth.
 
 ## App Check (reCAPTCHA Enterprise / Google Cloud Fraud Defense)
 
@@ -110,17 +112,17 @@ Those web values are public by design. Never commit the service-account private 
 - **Verified email** required to create comments.
 - **Account age** ≥ 10 minutes (`users/{uid}.createdAt`).
 - **Per-uid quotas** (security rules): 5 comments / hour, 20 / day. Enforced via a batched quota doc + `getAfter`. The quota doc must take a new comment id in that same write, so an id cannot be reused. Clients cannot delete the quota doc. Not IP-based.
-- **Display name** lives on `users/{uid}.displayName` (1–40 characters). Names are NFKC-normalized and limited to ASCII letters/digits plus spaces and `. _ -`, so Unicode lookalikes cannot impersonate staff. Reserved names (`admin`, `moderator`, `editor`, `mod`, `the cmp branch`, and close variants) are rejected. A comment’s `authorName` must match the profile name. Existing comments keep the name they were posted with.
+- **Display name** lives on `users/{uid}.displayName` (1–40 characters). Names are NFKC-normalized and limited to ASCII letters/digits plus spaces and `. _ -`, so Unicode lookalikes cannot impersonate staff. Readers choose the name themselves. It is never taken from the email address or the Google profile. Reserved names are checked with spaces and `. _ -` stripped: anything containing `admin`, `moderator` or `cmpbranch`, and `mod`, `editor`, `cmp` or `staff` on their own (optionally with `the` before or digits after), are rejected. The same check is in `firestore.rules` and `assets/js/comments.js`. A comment’s `authorName` must match the profile name. Existing comments keep the name they were posted with.
 - **Pending-only creates**; clients cannot set `approved` or edit comment text.
 - **Private** `commentModeration/{id}` (reason text) — no client read/write.
 - **App Check** (reCAPTCHA Enterprise / Fraud Defense) before going live.
 - **Grok daily cap** (default 100) in `moderationMeta/grokCalls-YYYY-MM-DD`, incremented inside a transaction per applied verdict.
 - Comment bodies may use limited Markdown (emphasis, lists, links, code). The client uses vendored `marked` + `DOMPurify` under `assets/js/vendor/` (not a live CDN) and sanitizes before `innerHTML`. Moderation still sees the raw string.
-- Auth error messages do not reveal whether an email is already registered. New passwords must be at least 8 characters with upper and lower case, a number, and a special character (matches the Firebase Auth password policy).
+- Auth error messages do not reveal whether an email is already registered. New passwords must be at least 8 characters with upper and lower case, a number, and a special character The client checks this. Turn on the matching Firebase password policy and email enumeration protection in the console (see Console setup) so the API enforces them too.
 - The public thread is paged (20 comments, oldest first, then newer pages). Admins page every status the same way. A signed-in reader also sees up to 100 of their own comments on that post, including ones that are not public yet. Their comments that fall inside the loaded page stay in order. Newer ones of theirs are listed after **Load more comments**, so they are not shown as the next comments while older public ones are still unloaded.
-- Users can delete their Auth account from the account panel (type `delete` to confirm). The profile doc is removed. The quota doc is kept so the rate limit cannot be reset.
-- Authors and **admins** soft-remove comments (`status: removed`, `body: ""`) so readers see “This comment has been removed”. Admins can approve/reject any comment; approving requires a non-empty body. Hard-delete is admin-only. Clients cannot set the admin flag.
-- **Banned** accounts (`users/{uid}.banned = true`, set in the console) cannot create comments or update quotas. They can still sign in, soft-remove their own comments, and delete their account.
+- Users can delete their Auth account from the account panel (type `delete` to confirm). The profile doc is removed, unless the account is banned. The quota doc is kept so the rate limit cannot be reset.
+- Authors soft-remove their own **approved** comments (`status: removed`, `body: ""`) so readers see “This comment has been removed”. Authors hard-delete their own pending, held or rejected comments, so text that was never public leaves no placeholder. **Admins** can remove, approve or reject any comment; approving requires a non-empty body. Admins can also hard-delete. Clients cannot set the admin flag.
+- **Banned** accounts (`users/{uid}.banned = true`, set in the console) cannot create comments or update quotas. They can still sign in, delete their own comments, and delete their account. They cannot delete their profile doc, so deleting and recreating it does not lift the ban.
 
 ## Admin accounts
 

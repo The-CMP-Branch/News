@@ -7,6 +7,7 @@ layout: default
         <h1>{{ page.title }}</h1>
         <div class="post-meta">
             <time datetime="{{ page.date | date_to_xmlschema }}">{{ page.date | date: "%B %d, %Y" }}</time>
+            {% include updated-badge.html date=page.updated %}
             {% if page.tags and page.tags.size > 0 %}
             <span class="tags">
                 {% for tag in page.tags %}
@@ -24,6 +25,9 @@ layout: default
     {% endif %}
     
     <div class="post-content">
+        {%- if page.updated and page.update_note %}
+        <p class="post-update-note">Update ({{ page.updated | date: "%-d %b %Y" }}): {{ page.update_note | escape }}</p>
+        {%- endif %}
         {{ content }}
     </div>
     

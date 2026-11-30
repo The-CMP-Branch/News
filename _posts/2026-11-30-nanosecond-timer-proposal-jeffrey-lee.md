@@ -2,7 +2,9 @@
 layout: post
 title: "Jeffrey Lee Asks for Comments on Nanosecond Timer Support for RISC OS"
 date: 2026-11-30 07:50:00 +0000
-summary: "Jeffrey Lee has published a proposal on the RISC OS Open wiki for a 64-bit, nanosecond-resolution timer system, with new SWIs including OS_ReadMonotonicTime64 and OS_TimerControl, and is asking developers for feedback."
+updated: 2026-11-30
+update_note: "Jeffrey Lee reports that RISC OS 10's nanosecond timer is based on his API proposals, and that he will submit a SWI allocation request if there are no objections by the end of the week."
+summary: "Jeffrey Lee has published a proposal on the RISC OS Open wiki for a 64-bit, nanosecond-resolution timer system, with new SWIs including OS_ReadMonotonicTime64 and OS_TimerControl. He now reports that RISC OS 10's nanosecond timer is based on those proposals."
 tags: [development, rool]
 source_url: "https://www.riscosopen.org/forum/forums/3/topics/11109/posts/168236"
 source_name: "RISC OS Open forums"
@@ -35,3 +37,5 @@ André Timmermans objected to the idea that the new SWIs could simply wrap the o
 Lee said the code is not in the nightly builds, but all of it has been pushed to ROOL's GitLab and is linked from [Kernel merge request 63](https://gitlab.riscosopen.org/RiscOS/Sources/Kernel/-/merge_requests/63); a placeholder definition for the new `OS_Word 14` reason code in HdrSrc is still missing, so anyone building it will hit an error there.
 
 Feedback can be given in the [forum topic](https://www.riscosopen.org/forum/forums/3/topics/11109).
+
+*Update (30 Nov 2026):* Jeffrey Lee [replied](https://www.riscosopen.org/forum/forums/3/topics/11109/posts/168446) in the same topic that, having heard back from RISC OS Developments, RISC OS 10's nanosecond timer system is based on his API proposals. The differences that concern developers are `OS_ReadSysInfo` 69 (a provisional RISC OS 10-only API, now superseded by the provisional `OS_ReadMonotonicTime64` matching his proposal) and the threading SWIs, which RISC OS 5 does not have. He says all the important parts match, so there should not be compatibility issues between the two OS versions. If there are no objections by the end of the week he will submit an allocation request for `OS_ReadMonotonicTime64`, `OS_TimerControl` and the new `OS_Word` 14 sub-reason; there may still be tweaks afterwards.

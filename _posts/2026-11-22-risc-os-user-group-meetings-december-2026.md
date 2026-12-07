@@ -2,6 +2,8 @@
 layout: post
 title: "RISC OS User Group Meetings in December 2026"
 date: 2026-11-22 16:55:00 +0000
+updated: 2026-12-07
+update_note: "the developers' Fireside chat on Saturday 12 December starts at 7:30pm GMT, as announced by the organiser, not 7:45pm."
 summary: "WROCC meets on 2 December with Andrew Youll, and WAUG and the developers' Fireside chat both meet on 12 December via Zoom. ROUGOL lists no December meeting; its next date is 18 January (TBC)."
 tags: [community, events, user-groups]
 source_url: "https://www.wrocc.org.uk/meetings"
@@ -24,7 +26,9 @@ The Wessex ARM User Group's next meeting is on Zoom on Saturday 12th December 20
 
 ## Developers' Fireside chat – Saturday 12th December
 
-The developers' Fireside chat is on Zoom later the same day, Saturday 12th December 2026, starting at 7:45pm, according to [RISCOSitory's December meetings preview](https://www.riscository.com/2026/meetings-and-events-december-2026/). These informal sessions are for anyone with an interest in RISC OS development, with no guest speakers and no set agenda; the conversation is guided by whatever participants bring up. Zoom details are not posted publicly; RISCOSitory's [November Fireside chat preview](https://www.riscository.com/2026/developers-fireside-chat-14th-november/) explains how to request them.
+*Update (7 December 2026):* The organiser's announcement gives a 7:30pm GMT start, not 7:45pm. See Andrew McCarthy's [RISC OS Open Announcements post](https://www.riscosopen.org/forum/forums/1/topics/20701).
+
+The developers' Fireside chat is on Zoom later the same day, Saturday 12th December 2026, starting at 7:30pm GMT, according to [Andrew McCarthy's announcement on the RISC OS Open Announcements forum](https://www.riscosopen.org/forum/forums/1/topics/20701). These informal sessions are friendly and open to beginners and listeners, with no guest speakers and no set agenda; the conversation is guided by whatever participants bring up. Zoom credentials are unchanged and are not posted publicly; they are available by DM to McCarthy on X (Twitter), ChatCube or Mastodon, or via the email link on RISCOSitory's [November Fireside chat preview](https://www.riscository.com/2026/developers-fireside-chat-14th-november/).
 
 ## ROUGOL – no December meeting listed
 

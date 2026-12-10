@@ -24,12 +24,16 @@ Turn the kill switch off in the Firebase console (or Admin SDK) without a git de
 2. Enable **Authentication** → Email/Password and Google.
 3. Authorized domains: `the-cmp-branch.github.io`, `localhost`.
 4. Create a **Firestore** database.
-5. Deploy rules and indexes from this repo (set `.firebaserc` first, then `npm run firebase:login` once):
+5. Deploy rules and indexes from this repo with the guarded script (never `firebase use` or a bare `firebase deploy`). Log in once, then always pass `--project` explicitly:
    ```bash
    npm install
-   npm run deploy:firestore
+   firebase login
+   tools/deploy-firestore.sh --project the-cmp-branch
    ```
-   Or deploy only rules / only indexes: `npm run deploy:firestore:rules`, `npm run deploy:firestore:indexes`.
+   Or deploy only rules / only indexes:
+   `tools/deploy-firestore.sh --project the-cmp-branch --only rules`,
+   `tools/deploy-firestore.sh --project the-cmp-branch --only indexes`.
+   `npm run deploy:firestore` runs the same script.
 6. Create document `siteConfig/comments` with `{ "enabled": false }`.
 7. Set up **App Check** (see below). Enforce on Firestore **before** turning comments fully on in production.
 8. Create a service account for the news bot only. Store the JSON **outside** this repository. Point `GOOGLE_APPLICATION_CREDENTIALS` at it when running moderation.
@@ -132,8 +136,8 @@ Admins are assigned only in the Firebase console (or Admin SDK), never from the 
 2. **Firestore** → `users/{uid}`:
    - If the doc does not exist yet, create it with `createdAt` (timestamp) after they have signed in once on the site.
    - Add a boolean field `admin` = `true`.
-3. Redeploy rules if you have not already: `npm run deploy:firestore:rules` (and indexes: `npm run deploy:firestore:indexes`).
-4. Sign in as that user on a post page. You should see **Approve** / **Reject** / **Remove** on every comment, including held, pending, approved, and rejected. **Remove** deletes the comment text. Deploy the composite indexes (`npm run deploy:firestore:indexes`) or the paged queries will fail.
+3. Redeploy rules if you have not already: `tools/deploy-firestore.sh --project the-cmp-branch --only rules` (and indexes: `tools/deploy-firestore.sh --project the-cmp-branch --only indexes`).
+4. Sign in as that user on a post page. You should see **Approve** / **Reject** / **Remove** on every comment, including held, pending, approved, and rejected. **Remove** deletes the comment text. Deploy the composite indexes (`tools/deploy-firestore.sh --project the-cmp-branch --only indexes`) or the paged queries will fail.
 
 To revoke admin, set `admin` to `false` or delete the field.
 

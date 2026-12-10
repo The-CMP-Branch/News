@@ -2,7 +2,7 @@
 layout: post
 title: "Chris Curry, Co-founder of Acorn Computers, Has Died Aged 80"
 date: 2026-12-10 08:00:00 +0000
-summary: "News of the death of Chris Curry, co-founder of Acorn Computers, was shared on 9 December 2026. He was 80. No date or cause of death has been stated publicly."
+summary: "News of the death of Chris Curry, co-founder of Acorn Computers, was shared on 9 December 2026. He was 80. In December 1978 Curry and Hermann Hauser set up Cambridge Processor Unit Ltd (CPU). Acorn Computers grew from that work."
 tags: [history, acorn, people, community]
 source_url: "https://www.riscosopen.org/forum/forums/1/topics/20710"
 source_name: "RISC OS Open Forums"
@@ -10,7 +10,7 @@ image: /assets/images/chris-curry-beeb-at-30.png
 image_alt: "Chris Curry speaking at the Beeb@30 event in Cambridge in 2012"
 ---
 
-News of the death of Chris Curry, co-founder of Acorn Computers, was shared on 9 December 2026. He was 80. No date or cause of death has been stated publicly.
+News of the death of Chris Curry, co-founder of Acorn Computers, was shared on 9 December 2026. He was 80.
 
 Gavin Smith posted the news in the RISC OS Open Announcements forum topic [Chris Curry RIP](https://www.riscosopen.org/forum/forums/1/topics/20710): "Sorry to have to report that Chris Curry, co-founder of Acorn Computers, has died at 80 years old." Community tributes followed, including Andrew Rawnsley of RISC OS Developments / R-Comp, who wrote that "we wouldn't have our hobby (livelihood in my case) if it wasn't for you". RISC OS Technologies posted "RIP Chris, Thanks for Everything!"
 

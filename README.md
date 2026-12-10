@@ -59,6 +59,22 @@ Readers sign in and set a display name. Each comment uses that profile name (res
 
 See [docs/comments.md](docs/comments.md) for console setup, App Check, rules, and moderation.
 
+**Always use the guarded script with an explicit `--project` flag to deploy Firestore rules:**
+
+```bash
+# Login once
+firebase login
+
+# Deploy rules and indexes (REQUIRED: pass --project explicitly)
+tools/deploy-firestore.sh --project the-cmp-branch
+
+# Or deploy only rules or only indexes
+tools/deploy-firestore.sh --project the-cmp-branch --only rules
+tools/deploy-firestore.sh --project the-cmp-branch --only indexes
+```
+
+Never use `firebase deploy --only firestore` without an explicit `--project` flag. The script never reads `firebase use`, `.firebaserc`, or any saved/active project. It checks the logged-in account, verifies `the-cmp-branch` is in `firebase projects:list`, prints the rules file SHA-256, dry-runs first, and requires you to type the project ID to confirm.
+
 ## Adding a News Article
 
 ### Quick Start

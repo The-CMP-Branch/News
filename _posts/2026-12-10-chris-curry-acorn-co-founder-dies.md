@@ -8,6 +8,7 @@ source_url: "https://www.riscosopen.org/forum/forums/1/topics/20710"
 source_name: "RISC OS Open Forums"
 image: /assets/images/chris-curry-beeb-at-30.png
 image_alt: "Chris Curry speaking at the Beeb@30 event in Cambridge in 2012"
+published: false
 ---
 
 News of the death of Chris Curry, co-founder of Acorn Computers, was shared on 9 December 2026. He was 80.
